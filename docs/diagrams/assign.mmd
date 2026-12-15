@@ -1,0 +1,69 @@
+sequenceDiagram
+    autonumber
+    actor Browser as Trình duyệt (UI cùng nguồn)
+    participant API as API Router & JWT Auth (job_router.py)
+    participant Service as AssignJobService (job_service.py)
+    participant Repo as SQLAlchemyJobRepository (job_repository.py)
+    participant DB as SQLite (WAL + BEGIN IMMEDIATE)
+    participant BG as BackgroundTasks (InAppNotificationDispatcher)
+
+    Browser->>API: POST /jobs/{job_id}/assign (Authorization: Bearer JWT, {assignee_email})
+    API->>API: Xác thực định dạng job_id (UUID) & body
+    alt Đầu vào sai định dạng (thiếu/sai email hoặc job_id không phải UUID)
+        API-->>Browser: 400 Bad Request {"code": "INVALID_REQUEST" / "INVALID_JOB_ID", ...}
+    end
+
+    API->>API: Xác minh chữ ký JWT & tải danh tính User
+    alt Thiếu hoặc sai/hết hạn JWT
+        API-->>Browser: 401 Unauthorized {"code": "UNAUTHORIZED", ...}
+    end
+
+    API->>Service: assign(actor, job_id, assignee_email, background_tasks.add_task)
+    Service->>Service: Kiểm tra actor.role == COORDINATOR
+    alt actor không phải Điều phối viên (VD: Kỹ thuật viên tự giao)
+        Service-->>API: Raise ForbiddenError
+        API-->>Browser: 403 Forbidden {"code": "FORBIDDEN", ...}
+    end
+
+    Service->>Repo: assign_job_atomic(job_id, assignee_email)
+    Repo->>DB: BEGIN IMMEDIATE (khóa ghi nguyên tử)
+    Repo->>DB: SELECT job WHERE id = :job_id
+    alt Không tồn tại phiếu
+        Repo->>DB: ROLLBACK
+        Repo-->>Service: Raise JobNotFoundError
+        Service-->>API: Raise JobNotFoundError
+        API-->>Browser: 404 Not Found {"code": "JOB_NOT_FOUND", ...}
+    end
+
+    Repo->>DB: SELECT technician WHERE email = :assignee_email AND role = 'technician'
+    alt Email không thuộc kỹ thuật viên
+        Repo->>DB: ROLLBACK
+        Repo-->>Service: Raise AssigneeNotTechnicianError
+        API-->>Browser: 409 Conflict {"code": "ASSIGNEE_NOT_TECHNICIAN", ...}
+    end
+
+    alt Kỹ thuật viên đang BUSY (availability != 'AVAILABLE')
+        Repo->>DB: ROLLBACK
+        Repo-->>Service: Raise TechnicianUnavailableError
+        API-->>Browser: 409 Conflict {"code": "TECH_UNAVAILABLE", "message": "Kỹ thuật viên đang bận"}
+    end
+
+    Repo->>DB: UPDATE repair_jobs SET status='assigned', assignee_id=:tech_id, assignee_email=:email WHERE id=:job_id AND status='unassigned' AND assignee_id IS NULL
+    alt rowcount == 0 (phiếu đã được giao trước đó hoặc bị tranh chấp đồng thời)
+        Repo->>DB: ROLLBACK
+        Repo-->>Service: Raise JobAlreadyAssignedError
+        API-->>Browser: 409 Conflict {"code": "JOB_ALREADY_ASSIGNED", ...}
+    end
+
+    Repo->>DB: COMMIT (chốt trạng thái & người nhận nguyên tử)
+    Repo-->>Service: Trả về RepairJob đã cập nhật
+
+    Note over Service,BG: Chỉ lên lịch thông báo SAU KHI DB COMMIT thành công
+    Service->>BG: schedule_task(dispatcher.dispatch_assignment, job, tech_id, email)
+    Service-->>API: Trả về RepairJob
+    API-->>Browser: 200 OK {"job_id": ..., "assignee_email": ..., "status": "assigned"}
+
+    par Chạy nền sau phản hồi HTTP 200
+        BG->>DB: Mở phiên kết nối riêng -> INSERT OR IGNORE notification (UNIQUE event_key)
+        DB-->>BG: COMMIT hộp thư của kỹ thuật viên được giao
+    end

@@ -1,0 +1,124 @@
+classDiagram
+    direction TB
+
+    class UserRole {
+        <<enumeration>>
+        COORDINATOR
+        TECHNICIAN
+    }
+
+    class TechnicianAvailability {
+        <<enumeration>>
+        AVAILABLE
+        BUSY
+    }
+
+    class JobStatus {
+        <<enumeration>>
+        UNASSIGNED
+        ASSIGNED
+    }
+
+    class JobPriority {
+        <<enumeration>>
+        LOW
+        MEDIUM
+        HIGH
+        URGENT
+    }
+
+    class User {
+        +str id
+        +str email
+        +str full_name
+        +UserRole role
+        +bool is_coordinator()
+    }
+
+    class Technician {
+        +TechnicianAvailability availability
+        +bool is_available()
+    }
+
+    class RepairJob {
+        +UUID job_id
+        +str room
+        +str title
+        +str description
+        +JobPriority priority
+        +JobStatus status
+        +str|None assignee_id
+        +str|None assignee_email
+        +datetime created_at
+        +datetime updated_at
+        +bool is_unassigned()
+    }
+
+    class Notification {
+        +str id
+        +UUID job_id
+        +str recipient_id
+        +str recipient_email
+        +str message
+        +str event_key
+        +datetime created_at
+    }
+
+    class JobRepository {
+        <<abstract>>
+        +create_job(job: RepairJob) RepairJob
+        +list_jobs(actor: User, status: JobStatus|None, priority: JobPriority|None, query: str|None) list~RepairJob~
+        +get_job_by_id(job_id: UUID) RepairJob|None
+        +list_technicians() list~Technician~
+        +assign_job_atomic(job_id: UUID, assignee_email: str) RepairJob
+    }
+
+    class SQLAlchemyJobRepository {
+        -Callable session_factory
+        +create_job(job: RepairJob) RepairJob
+        +list_jobs(actor: User, status: JobStatus|None, priority: JobPriority|None, query: str|None) list~RepairJob~
+        +get_job_by_id(job_id: UUID) RepairJob|None
+        +list_technicians() list~Technician~
+        +assign_job_atomic(job_id: UUID, assignee_email: str) RepairJob
+    }
+
+    class NotificationRepository {
+        <<abstract>>
+        +create_idempotent(notification: Notification) bool
+        +list_for_recipient(recipient_id: str) list~Notification~
+    }
+
+    class SQLAlchemyNotificationRepository {
+        -Callable session_factory
+        +create_idempotent(notification: Notification) bool
+        +list_for_recipient(recipient_id: str) list~Notification~
+    }
+
+    class NotificationDispatcher {
+        <<interface>>
+        +dispatch_assignment(job: RepairJob, recipient_id: str, recipient_email: str) None
+    }
+
+    class InAppNotificationDispatcher {
+        -NotificationRepository notification_repo
+        +dispatch_assignment(job: RepairJob, recipient_id: str, recipient_email: str) None
+    }
+
+    class AssignJobService {
+        -JobRepository job_repo
+        -NotificationDispatcher notification_dispatcher
+        +assign(actor: User, job_id: UUID, assignee_email: str, schedule_task: Callable) RepairJob
+    }
+
+    User <|-- Technician : kế thừa
+    User "1" --> "0..*" RepairJob : phụ trách (assignee_id)
+    Technician "1" --> "0..*" Notification : nhận thông báo
+    RepairJob "1" --> "0..1" Notification : phát sinh sự kiện giao
+
+    JobRepository <|.. SQLAlchemyJobRepository : cài đặt
+    NotificationRepository <|.. SQLAlchemyNotificationRepository : cài đặt
+    NotificationDispatcher <|.. InAppNotificationDispatcher : cài đặt
+
+    AssignJobService --> JobRepository : phụ thuộc trừu tượng
+    AssignJobService --> NotificationDispatcher : phụ thuộc trừu tượng
+    InAppNotificationDispatcher --> NotificationRepository : ghi hộp thư độc lập

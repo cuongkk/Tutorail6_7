@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>A101 Helpdesk — Điều phối sự cố phòng học</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-brand">
+      <div class="brand-badge">A101</div>
+      <div>
+        <h1>Điều phối sự cố phòng học</h1>
+        <p class="subtitle">Phòng Thiết bị • Bản demo cục bộ (SQLite + FastAPI)</p>
+      </div>
+    </div>
+    <div id="user-bar" class="user-bar hidden">
+      <div class="user-chip">
+        <span id="user-name" class="user-name"></span>
+        <span id="user-role-badge" class="role-badge"></span>
+      </div>
+      <button id="btn-refresh" type="button" class="btn btn-secondary">Tải lại dữ liệu</button>
+      <button id="btn-logout" type="button" class="btn btn-ghost">Đăng xuất</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Thông báo lỗi mạng / trạng thái toàn cục -->
+    <div id="banner" class="banner hidden" role="alert">
+      <div id="banner-text" class="banner-text"></div>
+      <div class="banner-actions">
+        <button id="btn-retry" type="button" class="btn btn-sm btn-secondary hidden">Thử lại</button>
+        <button id="btn-dismiss-banner" type="button" class="btn btn-sm btn-ghost">Đóng</button>
+      </div>
+    </div>
+
+    <!-- Màn hình đăng nhập -->
+    <section id="login-section" class="login-wrapper">
+      <div class="card login-card">
+        <h2>Đăng nhập hệ thống</h2>
+        <p class="muted">
+          Đăng nhập cục bộ bằng tài khoản <strong>Điều phối viên</strong> hoặc <strong>Kỹ thuật viên</strong>.
+          Mọi quyền truy cập đều được xác minh phía máy chủ bằng JWT.
+        </p>
+
+        <form id="login-form" class="form-stack">
+          <label class="field">
+            <span>Email tài khoản</span>
+            <input id="login-email" type="email" required placeholder="coord1@example.test" autocomplete="username" />
+          </label>
+          <label class="field">
+            <span>Mật khẩu</span>
+            <input id="login-password" type="password" required placeholder="DemoPassword123!" autocomplete="current-password" />
+          </label>
+          <button type="submit" class="btn btn-primary btn-full">Đăng nhập</button>
+        </form>
+
+        <div class="demo-accounts">
+          <h3>Điền nhanh tài khoản mẫu (mật khẩu mặc định: <code>DemoPassword123!</code>)</h3>
+          <div class="demo-grid">
+            <button type="button" class="demo-btn" data-email="coord1@example.test">
+              <strong>Điều phối viên 1</strong>
+              <span>coord1@example.test</span>
+            </button>
+            <button type="button" class="demo-btn" data-email="coord2@example.test">
+              <strong>Điều phối viên 2</strong>
+              <span>coord2@example.test</span>
+            </button>
+            <button type="button" class="demo-btn" data-email="an@example.test">
+              <strong>KTV An (AVAILABLE)</strong>
+              <span>an@example.test</span>
+            </button>
+            <button type="button" class="demo-btn" data-email="chi@example.test">
+              <strong>KTV Chi (AVAILABLE)</strong>
+              <span>chi@example.test</span>
+            </button>
+            <button type="button" class="demo-btn" data-email="binh@example.test">
+              <strong>KTV Bình (BUSY)</strong>
+              <span>binh@example.test</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Khu vực làm việc chính sau khi đăng nhập -->
+    <section id="app-section" class="app-grid hidden">
+      <!-- Cột trái: Danh sách phiếu & bộ lọc -->
+      <div class="main-col">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 id="jobs-heading">Danh sách phiếu sự cố</h2>
+              <p id="jobs-subtext" class="muted"></p>
+            </div>
+            <span id="jobs-count" class="count-pill">0 phiếu</span>
+          </div>
+
+          <form id="filter-form" class="filter-bar">
+            <input id="filter-q" type="search" placeholder="Tìm theo phòng, tiêu đề, mô tả..." />
+            <select id="filter-status" aria-label="Lọc theo trạng thái">
+              <option value="">Tất cả trạng thái</option>
+              <option value="unassigned">Chưa phân công</option>
+              <option value="assigned">Đã phân công</option>
+            </select>
+            <select id="filter-priority" aria-label="Lọc theo mức ưu tiên">
+              <option value="">Tất cả ưu tiên</option>
+              <option value="urgent">Khẩn cấp (urgent)</option>
+              <option value="high">Cao (high)</option>
+              <option value="medium">Trung bình (medium)</option>
+              <option value="low">Thấp (low)</option>
+            </select>
+            <button type="submit" class="btn btn-secondary">Lọc</button>
+          </form>
+
+          <div id="jobs-list" class="jobs-list"></div>
+        </div>
+      </div>
+
+      <!-- Cột phải: Chi tiết & Phân công (Điều phối viên) + Tạo phiếu + Hộp thư cá nhân -->
+      <aside class="side-col">
+        <!-- Chi tiết phiếu & Phân công -->
+        <div id="assign-card" class="card hidden">
+          <div class="card-header">
+            <h2>Phân công phiếu sự cố</h2>
+          </div>
+          <div id="selected-job-empty" class="empty-box">
+            Chọn một phiếu trong danh sách bên trái để xem chi tiết và phân công kỹ thuật viên.
+          </div>
+          <div id="selected-job-panel" class="hidden">
+            <div class="detail-meta">
+              <span id="detail-room" class="tag tag-room"></span>
+              <span id="detail-status" class="tag"></span>
+              <span id="detail-priority" class="tag"></span>
+            </div>
+            <h3 id="detail-title" class="detail-title"></h3>
+            <p id="detail-description" class="detail-desc"></p>
+            <p class="detail-id">Mã phiếu: <code id="detail-id"></code></p>
+            <p class="detail-assignee">Người phụ trách hiện tại: <strong id="detail-assignee">Chưa phân công</strong></p>
+
+            <form id="assign-form" class="form-stack assign-box">
+              <label class="field">
+                <span>Chọn kỹ thuật viên</span>
+                <select id="assign-tech-select" required></select>
+              </label>
+              <button id="btn-assign-submit" type="submit" class="btn btn-primary btn-full">
+                Giao phiếu cho kỹ thuật viên
+              </button>
+              <p class="hint">
+                Trạng thái sẵn sàng được kiểm tra lại tại thời điểm ghi. Nếu gặp mã <code>409</code>,
+                hệ thống sẽ tự tải lại danh sách mới nhất trước khi cho chọn tiếp.
+              </p>
+            </form>
+          </div>
+        </div>
+
+        <!-- Tạo phiếu mới (chỉ điều phối viên) -->
+        <div id="create-job-card" class="card hidden">
+          <div class="card-header">
+            <h2>Tạo phiếu sự cố mới</h2>
+          </div>
+          <form id="create-job-form" class="form-stack">
+            <div class="row-2">
+              <label class="field">
+                <span>Phòng học *</span>
+                <input id="new-room" type="text" required maxlength="64" placeholder="VD: A102" />
+              </label>
+              <label class="field">
+                <span>Mức ưu tiên *</span>
+                <select id="new-priority" required>
+                  <option value="urgent">Khẩn cấp (urgent)</option>
+                  <option value="high" selected>Cao (high)</option>
+                  <option value="medium">Trung bình (medium)</option>
+                  <option value="low">Thấp (low)</option>
+                </select>
+              </label>
+            </div>
+            <label class="field">
+              <span>Tiêu đề sự cố *</span>
+              <input id="new-title" type="text" required maxlength="200" placeholder="VD: Máy chiếu phòng A102 chập chờn" />
+            </label>
+            <label class="field">
+              <span>Mô tả chi tiết *</span>
+              <textarea id="new-description" rows="3" required maxlength="2000" placeholder="Nội dung giảng viên báo qua nhóm chat..."></textarea>
+            </label>
+            <button type="submit" class="btn btn-secondary btn-full">Tạo phiếu chưa phân công</button>
+          </form>
+        </div>
+
+        <!-- Hộp thư thông báo cá nhân -->
+        <div id="inbox-card" class="card">
+          <div class="card-header">
+            <h2>Hộp thư thông báo cá nhân</h2>
+            <span id="inbox-count" class="count-pill">0 tin</span>
+          </div>
+          <p class="muted small">
+            Hiển thị thông báo nội bộ dành riêng cho tài khoản đang đăng nhập.
+          </p>
+          <div id="inbox-list" class="inbox-list"></div>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Phạm vi demo: Tạo phiếu, tra cứu, phân công chống trùng và hộp thư nội bộ. Xem ngoại tuyến &amp; báo cáo cuối ngày thuộc phạm vi phát triển sau.</span>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

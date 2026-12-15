@@ -1,0 +1,31 @@
+# Python & virtual environments
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+
+# Testing & coverage
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Local secrets & runtime databases
+.env
+.env.local
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Tooling & OS caches
+.ruff_cache/
+.mypy_cache/
+.DS_Store
+Thumbs.db
+*.log
+*.zip
