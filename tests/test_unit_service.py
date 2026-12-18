@@ -11,6 +11,7 @@ from src.domain.repair_job import (
     ForbiddenError,
     JobPriority,
     JobStatus,
+    NotificationChannel,
     RepairJob,
     Technician,
     TechnicianUnavailableError,
@@ -25,8 +26,14 @@ from src.service.job_service import AssignJobService
 class FakeJobRepository(JobRepository):
     """Repository giả trong bộ nhớ để kiểm thử đơn vị độc lập với SQLite."""
 
-    def __init__(self, *, should_raise: Exception | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        should_raise: Exception | None = None,
+        channel: NotificationChannel = NotificationChannel.IN_APP,
+    ) -> None:
         self.should_raise = should_raise
+        self.channel = channel
         self.called_with: tuple[UUID, str] | None = None
 
     def get_user_with_password_by_email(self, email: str) -> tuple[User, str] | None:
@@ -63,19 +70,35 @@ class FakeJobRepository(JobRepository):
             assignee_email=assignee_email,
             created_at=now,
             updated_at=now,
+            assignee_notification_channel=self.channel,
+        )
+
+    def update_notification_channel(
+        self, user_id: str, channel: NotificationChannel
+    ) -> User:
+        return User(
+            id=user_id,
+            email="an@example.test",
+            full_name="An",
+            role=UserRole.TECHNICIAN,
+            notification_channel=channel,
         )
 
 
 class SpyNotificationDispatcher(NotificationDispatcher):
-    """Ghi nhận cuộc gọi gửi thông báo mà không cần DB."""
+    """Ghi nhận cuộc gọi gửi thông báo kèm kênh đã chốt mà không cần DB."""
 
     def __init__(self) -> None:
-        self.calls: list[tuple[UUID, str, str]] = []
+        self.calls: list[tuple[UUID, str, str, NotificationChannel | str | None]] = []
 
     def dispatch_assignment(
-        self, job: RepairJob, recipient_id: str, recipient_email: str
+        self,
+        job: RepairJob,
+        recipient_id: str,
+        recipient_email: str,
+        channel: NotificationChannel | str | None = NotificationChannel.IN_APP,
     ) -> bool:
-        self.calls.append((job.job_id, recipient_id, recipient_email))
+        self.calls.append((job.job_id, recipient_id, recipient_email, channel))
         return True
 
 
@@ -104,12 +127,13 @@ def test_assign_service_schedules_notification_only_after_success() -> None:
     )
 
     assert updated.status == JobStatus.ASSIGNED
+    assert updated.assignee_id == "tech-an"
     assert updated.assignee_email == "an@example.test"
     assert repo.called_with == (job_id, "an@example.test")
     assert len(scheduled) == 1
     fn, args = scheduled[0]
     fn(*args)
-    assert dispatcher.calls == [(job_id, "tech-an", "an@example.test")]
+    assert dispatcher.calls == [(job_id, "tech-an", "an@example.test", NotificationChannel.IN_APP)]
 
 
 def test_assign_service_rejects_technician_before_touching_repo() -> None:
@@ -135,6 +159,7 @@ def test_assign_service_rejects_technician_before_touching_repo() -> None:
 
     assert repo.called_with is None
     assert scheduled == []
+    assert dispatcher.calls == []
 
 
 def test_assign_service_does_not_schedule_notification_on_repo_conflict() -> None:

@@ -331,7 +331,21 @@ sequenceDiagram
 | `AssignJobService` | `src/service/job_service.py` (`AssignJobService.assign`) |
 | `SQLAlchemyJobRepository` | `src/repository/job_repository.py` (`JobRepository`, `SQLAlchemyJobRepository.assign_job_atomic`) |
 | SQLite (WAL + `BEGIN IMMEDIATE`) | `src/db/database.py`, `src/db/models.py` |
-| `BackgroundTasks` & `InAppNotificationDispatcher` | `src/notification/dispatcher.py`, `src/repository/notification_repository.py` |
+| `BackgroundTasks` & `ChannelNotificationDispatcher` | `src/notification/dispatcher.py`, `src/repository/notification_repository.py` |
+| `NotificationStrategy`, `InAppNotificationStrategy`, `EmailNotificationStrategy` | `src/notification/strategy.py`, `src/repository/notification_repository.py` (`EmailOutboxRepository`) |
+| `NotificationStrategyFactory`, `get_notification_strategy` | `src/notification/factory.py` (chọn kênh bên ngoài `AssignJobService` theo OCP/DIP) |
+
+---
+
+## 4. Cập nhật Thiết kế Tutorial 7 — Mở rộng kênh nhận tin (Strategy + Factory thống nhất 5 thành viên)
+
+- **Đồng bộ sai lệch trước đó (`D-02`, `D-03`):** `docs/diagrams/assign.mmd` đã được cập nhật đúng thứ tự kiểm tra `JOB_ALREADY_ASSIGNED` ngay sau khi đọc phiếu (khớp `spec_assign_job.md` §3 và `src/repository/job_repository.py`), đồng thời ghi nhận `PRAGMA busy_timeout=10000`.
+- **Thiết kế thống nhất theo Hình 2 của Người 4 (`docs/diagrams/classes.mmd`, `docs/diagrams/assign.mmd`, `docs/diagrams/use-case.mmd`):**
+  1. Bổ sung cột `users.notification_channel` (`VARCHAR(32) NULL`, migration tự động an toàn trong `init_db`, tài khoản cũ giữ nguyên `NULL` và đọc thành `in_app`) và bảng `email_outbox` cho hộp thư email thử nghiệm cục bộ.
+  2. `create_app()` tạo hai Strategy (`InAppNotificationStrategy`, `EmailNotificationStrategy`), đăng ký `in_app` và `email` trong `NotificationStrategyFactory`, rồi tiêm Factory vào `ChannelNotificationDispatcher` (cài đặt `NotificationDispatcher`).
+  3. `AssignJobService` giữ nguyên phụ thuộc vào `JobRepository` và `NotificationDispatcher`, giữ nguyên chữ ký công khai `assign(actor, job_id, assignee_email, schedule_task) -> RepairJob`, không có nhánh `if` chọn kênh. `assign_job_atomic()` đọc `notification_channel` trong cùng giao dịch phân công và trả kèm trong `RepairJob.assignee_notification_channel` để truyền vào tác vụ nền.
+  4. Khi thêm kênh thứ ba (ví dụ `sms`), chỉ cần viết Strategy mới và gọi `factory.register("sms", ...)` — không sửa `AssignJobService` (đã chứng minh bằng `test_ocp_adding_third_channel_requires_zero_changes_to_assign_job_service`).
+- **Tài liệu Seminar tổng hợp 5 thành viên:** Lưu tại `docs/seminar/SEMINAR_TONG_HOP_5_NGUOI.md`, `docs/seminar/BANG_DOI_CHIEU_THONG_NHAT.md` và bản chiếu ngoại tuyến `docs/seminar/SLIDE_SEMINAR_A101.html`.
 
 ---
 

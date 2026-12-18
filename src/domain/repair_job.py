@@ -38,6 +38,13 @@ class JobPriority(StrEnum):
     URGENT = "urgent"
 
 
+class NotificationChannel(StrEnum):
+    """Kênh nhận thông báo phân công mà kỹ thuật viên có thể lựa chọn."""
+
+    IN_APP = "in_app"
+    EMAIL = "email"
+
+
 @dataclass(frozen=True)
 class User:
     """Thực thể người dùng đã xác thực."""
@@ -46,6 +53,7 @@ class User:
     email: str
     full_name: str
     role: UserRole
+    notification_channel: NotificationChannel = NotificationChannel.IN_APP
 
     def is_coordinator(self) -> bool:
         """Kiểm tra người dùng có phải điều phối viên hay không."""
@@ -77,6 +85,7 @@ class RepairJob:
     assignee_email: str | None
     created_at: datetime
     updated_at: datetime
+    assignee_notification_channel: NotificationChannel = NotificationChannel.IN_APP
 
     def is_unassigned(self) -> bool:
         """Kiểm tra phiếu chưa được phân công."""
@@ -92,6 +101,33 @@ class Notification:
     recipient_id: str
     recipient_email: str
     message: str
+    event_key: str
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class NotificationRecipient:
+    """Thông tin người nhận và ngữ cảnh sự kiện truyền tới NotificationStrategy."""
+
+    recipient_id: str
+    recipient_email: str
+    job_id: UUID
+    event_key: str
+    notification_channel: NotificationChannel = NotificationChannel.IN_APP
+    room: str = ""
+    title: str = ""
+
+
+@dataclass(frozen=True)
+class EmailMessage:
+    """Bản ghi email giả lập cục bộ trong hộp thư SQLite (không dùng SMTP thật)."""
+
+    id: str
+    job_id: UUID
+    recipient_id: str
+    recipient_email: str
+    subject: str
+    body: str
     event_key: str
     created_at: datetime
 

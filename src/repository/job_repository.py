@@ -16,6 +16,7 @@ from src.domain.repair_job import (
     JobNotFoundError,
     JobPriority,
     JobStatus,
+    NotificationChannel,
     RepairJob,
     Technician,
     TechnicianAvailability,
@@ -47,12 +48,20 @@ def _model_to_job(model: RepairJobModel) -> RepairJob:
     )
 
 
+def _parse_notification_channel(value: str | None) -> NotificationChannel:
+    """Chuẩn hóa kênh nhận thông báo; bản ghi cũ chưa chọn (NULL/rỗng) mặc định là in_app."""
+    if not value:
+        return NotificationChannel.IN_APP
+    return NotificationChannel(str(value).strip().lower())
+
+
 def _model_to_user(model: UserModel) -> User:
     return User(
         id=model.id,
         email=model.email,
         full_name=model.full_name,
         role=UserRole(model.role),
+        notification_channel=_parse_notification_channel(model.notification_channel),
     )
 
 
@@ -65,6 +74,7 @@ def _model_to_technician(model: UserModel) -> Technician:
         availability=TechnicianAvailability(
             model.availability or TechnicianAvailability.AVAILABLE.value
         ),
+        notification_channel=_parse_notification_channel(model.notification_channel),
     )
 
 
@@ -105,6 +115,12 @@ class JobRepository(ABC):
     @abstractmethod
     def assign_job_atomic(self, job_id: UUID, assignee_email: str) -> RepairJob:
         """Kiểm tra điều kiện tại thời điểm ghi và phân công trong giao dịch nguyên tử."""
+
+    @abstractmethod
+    def update_notification_channel(
+        self, user_id: str, channel: NotificationChannel
+    ) -> User:
+        """Cập nhật và lưu bền vững lựa chọn kênh nhận thông báo của người dùng."""
 
 
 class SQLAlchemyJobRepository(JobRepository):
@@ -220,7 +236,7 @@ class SQLAlchemyJobRepository(JobRepository):
 
                 tech_row = conn.execute(
                     text(
-                        "SELECT id, email, role, availability "
+                        "SELECT id, email, role, availability, notification_channel "
                         "FROM users WHERE email = :email AND role = :role"
                     ),
                     {"email": normalized_email, "role": UserRole.TECHNICIAN.value},
@@ -267,4 +283,19 @@ class SQLAlchemyJobRepository(JobRepository):
                     assignee_email=str(tech_row["email"]),
                     created_at=_parse_datetime(job_row["created_at"]),
                     updated_at=now,
+                    assignee_notification_channel=_parse_notification_channel(
+                        tech_row["notification_channel"]
+                    ),
                 )
+
+    def update_notification_channel(
+        self, user_id: str, channel: NotificationChannel
+    ) -> User:
+        with self._session_factory() as session:
+            model = session.get(UserModel, user_id)
+            if model is None:
+                raise AssigneeNotTechnicianError("Không tìm thấy tài khoản người dùng.")
+            model.notification_channel = channel.value
+            session.commit()
+            session.refresh(model)
+            return _model_to_user(model)

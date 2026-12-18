@@ -1,0 +1,180 @@
+classDiagram
+    direction TB
+
+    class UserRole {
+        <<enumeration>>
+        COORDINATOR
+        TECHNICIAN
+    }
+
+    class TechnicianAvailability {
+        <<enumeration>>
+        AVAILABLE
+        BUSY
+    }
+
+    class NotificationChannel {
+        <<enumeration>>
+        IN_APP
+        EMAIL
+    }
+
+    class JobStatus {
+        <<enumeration>>
+        UNASSIGNED
+        ASSIGNED
+    }
+
+    class JobPriority {
+        <<enumeration>>
+        LOW
+        MEDIUM
+        HIGH
+        URGENT
+    }
+
+    class User {
+        +str id
+        +str email
+        +str full_name
+        +UserRole role
+        +NotificationChannel notification_preference
+        +bool is_coordinator()
+    }
+
+    class Technician {
+        +TechnicianAvailability availability
+        +bool is_available()
+    }
+
+    class RepairJob {
+        +UUID job_id
+        +str room
+        +str title
+        +str description
+        +JobPriority priority
+        +JobStatus status
+        +str|None assignee_id
+        +str|None assignee_email
+        +NotificationChannel assignee_notification_preference
+        +datetime created_at
+        +datetime updated_at
+        +bool is_unassigned()
+    }
+
+    class NotificationRecipient {
+        +str recipient_id
+        +str recipient_email
+        +UUID job_id
+        +str event_key
+        +NotificationChannel notification_preference
+        +str room
+        +str title
+    }
+
+    class Notification {
+        +str id
+        +UUID job_id
+        +str recipient_id
+        +str recipient_email
+        +str message
+        +str event_key
+        +datetime created_at
+    }
+
+    class EmailMessage {
+        +str id
+        +UUID job_id
+        +str recipient_id
+        +str recipient_email
+        +str subject
+        +str body
+        +str event_key
+        +datetime created_at
+    }
+
+    class JobRepository {
+        <<abstract>>
+        +create_job(job: RepairJob) RepairJob
+        +list_jobs(actor: User, status: JobStatus|None, priority: JobPriority|None, query: str|None) list~RepairJob~
+        +get_job_by_id(job_id: UUID) RepairJob|None
+        +list_technicians() list~Technician~
+        +assign_job_atomic(job_id: UUID, assignee_email: str) RepairJob
+        +update_notification_preference(user_id: str, preference: NotificationChannel) User
+    }
+
+    class SQLAlchemyJobRepository {
+        -Engine engine
+        -Callable session_factory
+        +assign_job_atomic(job_id: UUID, assignee_email: str) RepairJob
+        +update_notification_preference(user_id: str, preference: NotificationChannel) User
+    }
+
+    class NotificationRepository {
+        <<abstract>>
+        +create_idempotent(notification: Notification) bool
+        +list_for_recipient(recipient_id: str) list~Notification~
+    }
+
+    class EmailOutboxRepository {
+        <<abstract>>
+        +create_idempotent(email_message: EmailMessage) bool
+        +list_for_recipient(recipient_id: str) list~EmailMessage~
+    }
+
+    class NotificationStrategy {
+        <<interface>>
+        +send(recipient: NotificationRecipient, message: str) bool
+    }
+
+    class InAppNotificationDispatcher {
+        -NotificationRepository notification_repo
+        +dispatch_message(recipient: NotificationRecipient, message: str) bool
+        +dispatch_assignment(job: RepairJob, recipient_id: str, recipient_email: str) bool
+    }
+
+    class InAppNotificationStrategy {
+        -InAppNotificationDispatcher dispatcher
+        +send(recipient: NotificationRecipient, message: str) bool
+    }
+
+    class EmailNotificationStrategy {
+        -EmailOutboxRepository email_outbox_repo
+        +send(recipient: NotificationRecipient, message: str) bool
+    }
+
+    class NotificationStrategyFactory {
+        <<module: factory.py>>
+        +get_notification_strategy(preference, in_app_dispatcher, email_outbox_repo) NotificationStrategy
+    }
+
+    class PreferenceNotificationStrategy {
+        -InAppNotificationDispatcher in_app_dispatcher
+        -EmailOutboxRepository email_outbox_repo
+        +send(recipient: NotificationRecipient, message: str) bool
+    }
+
+    class AssignJobService {
+        -JobRepository job_repo
+        -NotificationStrategy notification_strategy
+        +assign(actor: User, job_id: UUID, assignee_email: str, schedule_task: Callable) RepairJob
+    }
+
+    User <|-- Technician : kế thừa
+    User "1" --> "0..*" RepairJob : phụ trách (assignee_id)
+    Technician "1" --> "0..*" Notification : nhận tin nội bộ
+    Technician "1" --> "0..*" EmailMessage : nhận email cục bộ
+
+    JobRepository <|.. SQLAlchemyJobRepository : cài đặt
+    NotificationStrategy <|.. InAppNotificationStrategy : cài đặt
+    NotificationStrategy <|.. EmailNotificationStrategy : cài đặt
+    NotificationStrategy <|.. PreferenceNotificationStrategy : cài đặt
+
+    AssignJobService --> JobRepository : phụ thuộc trừu tượng
+    AssignJobService --> NotificationStrategy : phụ thuộc giao diện (DIP)
+    PreferenceNotificationStrategy ..> NotificationStrategyFactory : gọi ngoài Service (OCP)
+    NotificationStrategyFactory ..> InAppNotificationStrategy : tạo khi IN_APP / None
+    NotificationStrategyFactory ..> EmailNotificationStrategy : tạo khi EMAIL
+    InAppNotificationStrategy --> InAppNotificationDispatcher : tái sử dụng
+    InAppNotificationDispatcher --> NotificationRepository : ghi bảng notifications
+    EmailNotificationStrategy --> EmailOutboxRepository : ghi bảng email_outbox

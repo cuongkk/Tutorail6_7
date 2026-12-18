@@ -30,11 +30,20 @@ a101-helpdesk/
 │   ├── db/                        # SQLite WAL + BEGIN IMMEDIATE, ORM models, CLI seed/reset
 │   ├── auth/security.py           # Mật khẩu băm PBKDF2-SHA256 & JWT (HS256)
 │   ├── repository/                # JobRepository (trừu tượng + SQLAlchemy) & NotificationRepository
-│   ├── notification/dispatcher.py # NotificationDispatcher & InAppNotificationDispatcher (idempotent)
-│   ├── service/job_service.py     # AssignJobService.assign & JobManagementService
-│   ├── api/                       # Routers (/auth, /jobs, /technicians, /notifications) & schemas
-│   └── static/                    # Giao diện web cùng nguồn (index.html, styles.css, app.js)
-├── tests/                         # Bộ test đơn vị, hợp đồng API, RBAC, tranh chấp và NFR
+│   ├── notification/
+│   │   ├── dispatcher.py          # NotificationDispatcher, ChannelNotificationDispatcher & InAppNotificationDispatcher
+│   │   ├── strategy.py            # NotificationStrategy, InAppNotificationStrategy, EmailNotificationStrategy
+│   │   └── factory.py             # NotificationStrategyFactory & get_notification_strategy (OCP/DIP)
+│   ├── service/job_service.py     # AssignJobService.assign (phụ thuộc NotificationDispatcher) & JobManagementService
+│   ├── api/                       # Routers (/auth, /users, /jobs, /technicians, /notifications, /notifications/emails)
+│   └── static/                    # Giao diện web cùng nguồn (kèm cài đặt notification_channel in_app/email)
+├── docs/seminar/                  # Bộ tài liệu & bản trình chiếu Seminar 5 thành viên đã thống nhất (40 phút)
+├── docs/tutorial7/runs/           # Hồ sơ, log kiểm thử, đánh giá, lỗi mô phỏng & báo cáo ngoại tuyến Tutorial 7
+├── scripts/
+│   ├── verify_nfrs.py             # Kịch bản đo kiểm 3 chỉ tiêu NFR trên máy chủ Uvicorn thật
+│   └── repro_assign_persistence.py # Đối chiếu phản hồi API với dữ liệu SQLite đọc từ kết nối mới
+├── simulated_bug_no_commit.patch  # Patch bật/tắt lỗi mô phỏng thiếu COMMIT (chỉ dùng trên bản sao riêng)
+├── tests/                         # Bộ 46 kiểm thử thống nhất (đơn vị, Router, hợp đồng, bền vững DB, đa kênh, NFR)
 ├── scripts/verify_nfrs.py         # Kịch bản đo kiểm 3 chỉ tiêu NFR trên máy chủ Uvicorn thật
 ├── pyproject.toml                 # Khai báo phụ thuộc & cấu hình pytest/ruff/coverage
 ├── uv.lock                        # Tệp khóa phiên bản phụ thuộc
@@ -106,31 +115,35 @@ uv sync --python 3.12 --python-preference only-managed
 ## 4. Chạy kiểm thử, kiểm tra mã nguồn và đo kiểm NFR
 
 ```powershell
-# Chạy toàn bộ 18 kiểm thử (đơn vị, hợp đồng API, RBAC, tranh chấp, NFR) kèm độ phủ mã
-.\.venv\Scripts\pytest.exe tests --cov=src --cov-report=term-missing -v
+# Chạy toàn bộ 46 kiểm thử thống nhất (Tutorial 6 + Tutorial 7)
+.\.venv\Scripts\pytest.exe tests -v
+
+# Đo độ phủ dòng + nhánh toàn bộ dự án (bỏ NFR-01 khỏi lần đo --cov để tránh overhead tracing)
+.\.venv\Scripts\pytest.exe tests --ignore=tests/test_nfr_verification.py --cov=src --cov-branch --cov-report=term-missing -v
+
+# Đo riêng độ bao phủ dòng & nhánh tầng Service (Người 2)
+.\.venv\Scripts\python.exe -m pytest tests/test_unit_service.py -v --cov=src.service --cov-branch --cov-report=term-missing
+.\.venv\Scripts\python.exe -m pytest tests/test_job_service.py -v --cov=src.service --cov-branch --cov-report=term-missing
 
 # Kiểm tra chất lượng mã tĩnh bằng ruff
 .\.venv\Scripts\ruff.exe check src tests scripts
 
 # Chạy kịch bản đo kiểm 3 chỉ tiêu NFR trên máy chủ HTTP Uvicorn thật (cổng tạm 8765)
 .\.venv\Scripts\python.exe scripts\verify_nfrs.py
-
-# (Tùy chọn) Cài đặt git hook pre-commit cục bộ
-.\.venv\Scripts\pre-commit.exe install
 ```
 
 ---
 
 ## 5. Phạm vi, Giới hạn đã biết & Định hướng Tutorial 7
 
-- **Đã triển khai (bản đầu):** Đăng nhập JWT cục bộ + RBAC phía máy chủ, tạo phiếu sự cố, xem & lọc danh sách phiếu theo vai trò, phân công nguyên tử chống giao trùng (`BEGIN IMMEDIATE` + conditional `UPDATE`), hộp thư thông báo nội bộ chống trùng theo `event_key`, giao diện tự tải lại dữ liệu khi gặp `409` và hiển thị hướng dẫn thử lại khi mất mạng.
+- **Đã triển khai (Tutorial 6 + Tutorial 7 thống nhất 5 thành viên):** Đăng nhập JWT cục bộ + RBAC phía máy chủ, tạo phiếu sự cố, xem & lọc danh sách phiếu theo vai trò, phân công nguyên tử chống giao trùng (`BEGIN IMMEDIATE` + conditional `UPDATE`), **chọn kênh nhận thông báo cá nhân `notification_channel` (`in_app` hoặc `email` cục bộ thử nghiệm, tài khoản cũ `NULL` mặc định `in_app`) theo kiến trúc `AssignJobService → ChannelNotificationDispatcher → NotificationStrategyFactory → NotificationStrategy`**, hộp thư thông báo nội bộ & hộp thư email cục bộ chống trùng theo `event_key`, migration tự động giữ nguyên dữ liệu cũ, giao diện tự tải lại dữ liệu khi gặp `409` và hiển thị hướng dẫn thử lại khi mất mạng.
 - **Chưa triển khai (Phạm vi phát triển sau theo Phần 7):**
   - **Xem ngoại tuyến danh sách phiếu đã đồng bộ** (`FR-08`) — chưa dùng Service Worker / IndexedDB; bản đầu hiển thị hướng dẫn thử lại khi mất kết nối.
   - **Báo cáo tổng hợp cuối ngày** (`FR-09`) — để giai đoạn sau.
   - **Không mở rộng sang** quản lý lịch học, kho thiết bị hay ứng dụng di động gốc.
 - **Giới hạn kỹ thuật cần lưu ý:**
   - Thông báo nội bộ chạy bằng `FastAPI BackgroundTasks` trong cùng tiến trình sau khi giao dịch SQLite `COMMIT`. Nếu tiến trình dừng đột ngột trước khi tác vụ nền hoàn tất, thông báo có thể bị mất (**không khẳng định bảo đảm giao tin** khi chưa có cơ chế Transactional Outbox/hàng đợi phục hồi).
-  - Không gửi Email, SMS hay Push thật trong bản demo này; giao diện `NotificationDispatcher` được tách sẵn để mở rộng đa kênh theo **Strategy Pattern** và bộ kiểm thử chuyên sâu trong **Tutorial 7**.
+  - Không gửi Email, SMS hay Push thật ra Internet trong bản demo này; kênh `EMAIL` ghi vào bảng `email_outbox` cục bộ trong SQLite (truy vấn qua `GET /notifications/emails`), và kiến trúc **Strategy + Factory** (`src/notification/strategy.py`, `src/notification/factory.py`) cho phép thêm kênh thứ ba mà không cần sửa `AssignJobService`.
   - Các ngưỡng `NFR-01/02/03` là **giả định thiết kế** được đo trên máy demo cục bộ (Windows 11, Ryzen 5 6600H, 15.19 GB RAM); tự thẩm định và kiểm thử mô phỏng không thay thế phê duyệt từ người dùng thật.
 
 ---
@@ -152,3 +165,7 @@ uv sync --python 3.12 --python-preference only-managed
 | Truy vết (`docs/07-traceability.md`), Review (`docs/06-review.md`) & Xuất ZIP sạch | **Đạt** | Đầy đủ liên kết 2 chiều và tệp `a101-helpdesk-clean.zip` loại trừ `.venv`, `.env`, `*.db`, cache |
 | Tính năng phạm vi tương lai (`FR-08` xem ngoại tuyến, `FR-09` báo cáo cuối ngày) | **Chưa chạy** | Cố ý đưa vào phạm vi phát triển sau theo Phần 7 |
 | Chạy `pre-commit run --all-files` trong môi trường offline | **Chưa chạy** | Đã cung cấp `.pre-commit-config.yaml` chuẩn và cài gói `pre-commit`; đã chạy trực tiếp `ruff check` đạt 0 lỗi |
+| **Tutorial 7 — Hoạt động 1:** Sinh test Service/Router, đánh giá 4 tiêu chí & đo độ phủ | **Đạt** | `tests/test_job_service.py` (6 ca), `tests/test_job_router.py` (8 ca), `RUN/01-first/`, `RUN/02-review.md` (`job_service.py` 62%, chừa 8 ca biên cho sinh viên) |
+| **Tutorial 7 — Hoạt động 2a:** Kiểm chứng bền vững DB & tái hiện/sửa Lỗi mô phỏng | **Đạt** | `tests/test_assign_persistence_integration.py` (2 ca), `scripts/repro_assign_persistence.py`, `simulated_bug_no_commit.patch` (kiểm chứng trên bản sao tạm: 9/9 unit test pass, persistence test fail, revert sạch) |
+| **Tutorial 7 — Hoạt động 2b:** Mở rộng kênh `in_app`/`email` (Strategy + Factory), Migration & Hồi quy | **Đạt** | `src/notification/strategy.py`, `factory.py`, `dispatcher.py`, `tests/test_notification_channels.py` (12 ca); hồi quy **`46/46 passed`**, branch+line coverage **`91%`**, `ruff` 0 lỗi; bộ Seminar 5 người tại `docs/seminar/` |
+| **Tutorial 7 — Kiểm thử trình duyệt trực tiếp thẻ chọn kênh UI mới** | **Chưa chạy** | Giao diện thẻ chọn kênh & hộp thư email cục bộ đã hoàn thiện ở `src/static/index.html` & `app.js`; đã xác minh đầy đủ qua API + SQLite thật (`TestClient`), chưa chạy phiên trình duyệt riêng cho phần UI mới |

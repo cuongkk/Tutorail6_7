@@ -12,7 +12,14 @@ from sqlalchemy import func, select
 from src.config import AppConfig
 from src.db.database import create_db_engine, create_session_factory
 from src.db.models import NotificationModel, RepairJobModel, UserModel
-from src.db.seed import JOB_A101_ID, JOB_C302_ID, reset_demo_data, seed_demo_data
+from src.db.seed import (
+    JOB_A101_ID,
+    JOB_C302_ID,
+    TECH_AN_ID,
+    TECH_CHI_ID,
+    reset_demo_data,
+    seed_demo_data,
+)
 from tests.conftest import TEST_JWT_SECRET, TEST_PASSWORD, auth_headers
 
 
@@ -40,14 +47,16 @@ def _count_notifications(database_url: str) -> int:
         engine.dispose()
 
 
-def _read_job_fresh_connection(database_url: str, job_id: str) -> tuple[str, str | None]:
-    """Đọc trạng thái phiếu bằng một Engine/kết nối SQLite hoàn toàn mới."""
+def _read_job_fresh_connection(
+    database_url: str, job_id: str
+) -> tuple[str, str | None, str | None]:
+    """Đọc trạng thái, assignee_id và assignee_email bằng kết nối SQLite hoàn toàn mới."""
     engine = create_db_engine(database_url)
     try:
         with create_session_factory(engine)() as session:
             row = session.get(RepairJobModel, job_id)
             assert row is not None
-            return row.status, row.assignee_email
+            return row.status, row.assignee_id, row.assignee_email
     finally:
         engine.dispose()
 
@@ -73,8 +82,11 @@ def test_happy_path_assign_a101_to_an_and_isolation(
     }
 
     # 2. Đọc lại bằng kết nối DB hoàn toàn mới -> dữ liệu bền vững
-    status, assignee_email = _read_job_fresh_connection(test_config.database_url, str(JOB_A101_ID))
+    status, assignee_id, assignee_email = _read_job_fresh_connection(
+        test_config.database_url, str(JOB_A101_ID)
+    )
     assert status == "assigned"
+    assert assignee_id == TECH_AN_ID
     assert assignee_email == "an@example.test"
 
     # 3. Hộp thư của An có đúng 1 thông báo mới cho A101
@@ -133,8 +145,11 @@ def test_400_invalid_payload_and_invalid_uuid_never_returns_422(
     assert r_bad_uuid.json()["code"] == "INVALID_JOB_ID"
 
     # Dữ liệu giữ nguyên và không có thông báo mới
-    status, assignee_email = _read_job_fresh_connection(test_config.database_url, job_id)
+    status, assignee_id, assignee_email = _read_job_fresh_connection(
+        test_config.database_url, job_id
+    )
     assert status == "unassigned"
+    assert assignee_id is None
     assert assignee_email is None
     assert _count_notifications(test_config.database_url) == notif_before
 
@@ -178,8 +193,11 @@ def test_401_missing_invalid_or_expired_jwt(client: TestClient, test_config: App
     assert r_expired.status_code == 401
     assert r_expired.json()["code"] == "UNAUTHORIZED"
 
-    status, assignee_email = _read_job_fresh_connection(test_config.database_url, job_id)
+    status, assignee_id, assignee_email = _read_job_fresh_connection(
+        test_config.database_url, job_id
+    )
     assert status == "unassigned"
+    assert assignee_id is None
     assert assignee_email is None
     assert _count_notifications(test_config.database_url) == notif_before
 
@@ -219,8 +237,11 @@ def test_403_technician_cannot_self_assign_or_create_job(
     r_techs = client.get("/technicians", headers=an_headers)
     assert r_techs.status_code == 403
 
-    status, assignee_email = _read_job_fresh_connection(test_config.database_url, job_id)
+    status, assignee_id, assignee_email = _read_job_fresh_connection(
+        test_config.database_url, job_id
+    )
     assert status == "unassigned"
+    assert assignee_id is None
     assert assignee_email is None
     assert _count_notifications(test_config.database_url) == notif_before
 
@@ -263,8 +284,11 @@ def test_409_assignee_not_technician(client: TestClient, test_config: AppConfig)
     assert r_ghost.status_code == 409
     assert r_ghost.json()["code"] == "ASSIGNEE_NOT_TECHNICIAN"
 
-    status, assignee_email = _read_job_fresh_connection(test_config.database_url, job_id)
+    status, assignee_id, assignee_email = _read_job_fresh_connection(
+        test_config.database_url, job_id
+    )
     assert status == "unassigned"
+    assert assignee_id is None
     assert assignee_email is None
     assert _count_notifications(test_config.database_url) == notif_before
 
@@ -286,8 +310,11 @@ def test_409_technician_unavailable_busy(client: TestClient, test_config: AppCon
         "message": "Kỹ thuật viên đang bận",
     }
 
-    status, assignee_email = _read_job_fresh_connection(test_config.database_url, job_id)
+    status, assignee_id, assignee_email = _read_job_fresh_connection(
+        test_config.database_url, job_id
+    )
     assert status == "unassigned"
+    assert assignee_id is None
     assert assignee_email is None
     assert _count_notifications(test_config.database_url) == notif_before
     assert client.get("/notifications", headers=binh_headers).json() == []
@@ -306,8 +333,11 @@ def test_409_job_already_assigned(client: TestClient, test_config: AppConfig) ->
     assert resp.status_code == 409
     assert resp.json()["code"] == "JOB_ALREADY_ASSIGNED"
 
-    status, assignee_email = _read_job_fresh_connection(test_config.database_url, str(JOB_C302_ID))
+    status, assignee_id, assignee_email = _read_job_fresh_connection(
+        test_config.database_url, str(JOB_C302_ID)
+    )
     assert status == "assigned"
+    assert assignee_id == TECH_CHI_ID
     assert assignee_email == "chi@example.test"
     assert _count_notifications(test_config.database_url) == notif_before
 

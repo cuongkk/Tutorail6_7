@@ -1,0 +1,83 @@
+sequenceDiagram
+    autonumber
+    actor Browser as Trình duyệt (UI cùng nguồn)
+    participant API as API Router & JWT Auth (job_router.py)
+    participant Service as AssignJobService (job_service.py)
+    participant Repo as SQLAlchemyJobRepository (job_repository.py)
+    participant DB as SQLite (WAL + BEGIN IMMEDIATE)
+    participant BG as BackgroundTasks (PreferenceNotificationStrategy)
+    participant Factory as get_notification_strategy (factory.py)
+    participant Strategy as InApp / Email Strategy (strategy.py)
+
+    Browser->>API: POST /jobs/{job_id}/assign (Authorization: Bearer JWT, {assignee_email})
+    API->>API: Xác thực định dạng job_id (UUID) & body
+    alt Đầu vào sai định dạng (thiếu/sai email hoặc job_id không phải UUID)
+        API-->>Browser: 400 Bad Request {"code": "INVALID_REQUEST" / "INVALID_JOB_ID", ...}
+    end
+
+    API->>API: Xác minh chữ ký JWT & tải danh tính User
+    alt Thiếu hoặc sai/hết hạn JWT
+        API-->>Browser: 401 Unauthorized {"code": "UNAUTHORIZED", ...}
+    end
+
+    API->>Service: assign(actor, job_id, assignee_email, background_tasks.add_task)
+    Service->>Service: Kiểm tra actor.role == COORDINATOR
+    alt actor không phải Điều phối viên (VD: Kỹ thuật viên tự giao)
+        Service-->>API: Raise ForbiddenError
+        API-->>Browser: 403 Forbidden {"code": "FORBIDDEN", ...}
+    end
+
+    Service->>Repo: assign_job_atomic(job_id, assignee_email)
+    Repo->>DB: BEGIN IMMEDIATE (khóa ghi nguyên tử)
+    Repo->>DB: SELECT job WHERE id = :job_id
+    alt Không tồn tại phiếu
+        Repo->>DB: ROLLBACK
+        Repo-->>Service: Raise JobNotFoundError
+        API-->>Browser: 404 Not Found {"code": "JOB_NOT_FOUND", ...}
+    end
+
+    alt Phiếu đã giao (status != 'unassigned' hoặc assignee_id IS NOT NULL)
+        Repo->>DB: ROLLBACK
+        Repo-->>Service: Raise JobAlreadyAssignedError
+        API-->>Browser: 409 Conflict {"code": "JOB_ALREADY_ASSIGNED", ...}
+    end
+
+    Repo->>DB: SELECT id, email, availability, notification_preference FROM users WHERE email = :email AND role = 'technician'
+    alt Email không thuộc kỹ thuật viên
+        Repo->>DB: ROLLBACK
+        Repo-->>Service: Raise AssigneeNotTechnicianError
+        API-->>Browser: 409 Conflict {"code": "ASSIGNEE_NOT_TECHNICIAN", ...}
+    end
+
+    alt Kỹ thuật viên đang BUSY (availability != 'AVAILABLE')
+        Repo->>DB: ROLLBACK
+        Repo-->>Service: Raise TechnicianUnavailableError
+        API-->>Browser: 409 Conflict {"code": "TECH_UNAVAILABLE", "message": "Kỹ thuật viên đang bận"}
+    end
+
+    Repo->>DB: UPDATE repair_jobs SET status='assigned', assignee_id=:tech_id, assignee_email=:email WHERE id=:job_id AND status='unassigned' AND assignee_id IS NULL
+    alt rowcount != 1 (tranh chấp đồng thời)
+        Repo->>DB: ROLLBACK
+        Repo-->>Service: Raise JobAlreadyAssignedError
+        API-->>Browser: 409 Conflict {"code": "JOB_ALREADY_ASSIGNED", ...}
+    end
+
+    Repo->>DB: COMMIT (chốt trạng thái & người nhận nguyên tử)
+    Repo-->>Service: Trả về RepairJob (kèm assignee_notification_preference)
+
+    Note over Service,BG: Chỉ lên lịch SAU COMMIT; không có nhánh chọn kênh trong Service
+    Service->>BG: schedule_task(notification_strategy.send, recipient, message)
+    Service-->>API: Trả về RepairJob
+    API-->>Browser: 200 OK {"job_id": ..., "assignee_email": ..., "status": "assigned"}
+
+    par Chạy nền sau phản hồi HTTP 200
+        BG->>Factory: get_notification_strategy(recipient.notification_preference)
+        Factory-->>BG: InAppNotificationStrategy hoặc EmailNotificationStrategy
+        BG->>Strategy: send(recipient, message)
+        alt Kênh IN_APP (hoặc chưa chọn)
+            Strategy->>DB: INSERT OR IGNORE notifications (UNIQUE event_key)
+        else Kênh EMAIL
+            Strategy->>DB: INSERT OR IGNORE email_outbox (UNIQUE event_key)
+        end
+        DB-->>Strategy: COMMIT hộp thư theo đúng kênh người nhận
+    end

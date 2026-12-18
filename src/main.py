@@ -12,14 +12,20 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from src.api.auth_router import router as auth_router
+from src.api.auth_router import users_router
 from src.api.job_router import router as job_router
 from src.api.notification_router import router as notification_router
 from src.config import AppConfig
 from src.db.database import create_db_engine, create_session_factory, init_db
-from src.domain.repair_job import DomainError
-from src.notification.dispatcher import InAppNotificationDispatcher
+from src.domain.repair_job import DomainError, NotificationChannel
+from src.notification.dispatcher import ChannelNotificationDispatcher
+from src.notification.factory import NotificationStrategyFactory
+from src.notification.strategy import EmailNotificationStrategy, InAppNotificationStrategy
 from src.repository.job_repository import SQLAlchemyJobRepository
-from src.repository.notification_repository import SQLAlchemyNotificationRepository
+from src.repository.notification_repository import (
+    SQLAlchemyEmailOutboxRepository,
+    SQLAlchemyNotificationRepository,
+)
 from src.service.job_service import AssignJobService, JobManagementService
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -33,7 +39,16 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
 
     job_repo = SQLAlchemyJobRepository(engine=engine, session_factory=session_factory)
     notification_repo = SQLAlchemyNotificationRepository(session_factory=session_factory)
-    notification_dispatcher = InAppNotificationDispatcher(notification_repo=notification_repo)
+    email_outbox_repo = SQLAlchemyEmailOutboxRepository(session_factory=session_factory)
+    in_app_strategy = InAppNotificationStrategy(notification_repo=notification_repo)
+    email_strategy = EmailNotificationStrategy(email_outbox_repo=email_outbox_repo)
+    strategy_factory = NotificationStrategyFactory(
+        strategies={
+            NotificationChannel.IN_APP: in_app_strategy,
+            NotificationChannel.EMAIL: email_strategy,
+        }
+    )
+    notification_dispatcher = ChannelNotificationDispatcher(strategy_factory=strategy_factory)
     assign_job_service = AssignJobService(
         job_repo=job_repo,
         notification_dispatcher=notification_dispatcher,
@@ -59,6 +74,10 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
     app.state.session_factory = session_factory
     app.state.job_repo = job_repo
     app.state.notification_repo = notification_repo
+    app.state.email_outbox_repo = email_outbox_repo
+    app.state.in_app_strategy = in_app_strategy
+    app.state.email_strategy = email_strategy
+    app.state.strategy_factory = strategy_factory
     app.state.notification_dispatcher = notification_dispatcher
     app.state.assign_job_service = assign_job_service
     app.state.job_management_service = job_management_service
@@ -95,6 +114,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         )
 
     app.include_router(auth_router)
+    app.include_router(users_router)
     app.include_router(job_router)
     app.include_router(notification_router)
 

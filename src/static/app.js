@@ -10,6 +10,7 @@
     jobs: [],
     technicians: [],
     notifications: [],
+    emails: [],
     selectedJobId: null,
     lastRetryAction: null,
   };
@@ -63,8 +64,16 @@
     newTitle: document.getElementById("new-title"),
     newDescription: document.getElementById("new-description"),
 
+    preferenceCard: document.getElementById("preference-card"),
+    prefCurrentBadge: document.getElementById("pref-current-badge"),
+    preferenceForm: document.getElementById("preference-form"),
+    preferenceSelect: document.getElementById("preference-select"),
+    btnSavePreference: document.getElementById("btn-save-preference"),
+
     inboxCount: document.getElementById("inbox-count"),
     inboxList: document.getElementById("inbox-list"),
+    emailInboxCount: document.getElementById("email-inbox-count"),
+    emailInboxList: document.getElementById("email-inbox-list"),
   };
 
   function showBanner(type, message, retryFn = null) {
@@ -139,6 +148,7 @@
     state.jobs = [];
     state.technicians = [];
     state.notifications = [];
+    state.emails = [];
     state.selectedJobId = null;
     localStorage.removeItem(STORAGE_TOKEN_KEY);
     renderAuthView();
@@ -170,6 +180,12 @@
 
     els.assignCard.classList.toggle("hidden", !isCoord);
     els.createJobCard.classList.toggle("hidden", !isCoord);
+    els.preferenceCard.classList.toggle("hidden", isCoord);
+    if (!isCoord) {
+      const pref = state.user.notification_channel || "in_app";
+      els.preferenceSelect.value = pref;
+      els.prefCurrentBadge.textContent = pref;
+    }
   }
 
   function renderJobs() {
@@ -339,6 +355,44 @@
     }
   }
 
+  function renderEmails() {
+    els.emailInboxCount.textContent = `${state.emails.length} thư`;
+    els.emailInboxList.replaceChildren();
+
+    if (state.emails.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "empty-box";
+      empty.textContent = "Chưa có email giả lập nào trong hộp thư cục bộ.";
+      els.emailInboxList.appendChild(empty);
+      return;
+    }
+
+    for (const item of state.emails) {
+      const box = document.createElement("div");
+      box.className = "inbox-item";
+
+      const subj = document.createElement("strong");
+      subj.textContent = `${item.subject} → ${item.recipient_email}`;
+
+      const body = document.createElement("p");
+      body.className = "inbox-msg";
+      body.textContent = item.body;
+
+      const meta = document.createElement("div");
+      meta.className = "inbox-meta";
+
+      const jobSpan = document.createElement("span");
+      jobSpan.textContent = `Phiếu: ${item.job_id}`;
+
+      const timeSpan = document.createElement("span");
+      timeSpan.textContent = formatDate(item.created_at);
+
+      meta.append(jobSpan, timeSpan);
+      box.append(subj, body, meta);
+      els.emailInboxList.appendChild(box);
+    }
+  }
+
   async function loadDashboardData() {
     if (!state.user) return;
     const params = new URLSearchParams();
@@ -350,6 +404,7 @@
     const requests = [
       apiFetch(`/jobs${querySuffix}`),
       apiFetch("/notifications"),
+      apiFetch("/notifications/emails"),
     ];
     if (state.user.role === "coordinator") {
       requests.push(apiFetch("/technicians"));
@@ -359,12 +414,14 @@
       const results = await Promise.all(requests);
       state.jobs = results[0];
       state.notifications = results[1];
+      state.emails = results[2];
       if (state.user.role === "coordinator") {
-        state.technicians = results[2];
+        state.technicians = results[3];
         renderTechnicians();
       }
       renderJobs();
       renderNotifications();
+      renderEmails();
     } catch (err) {
       if (err.status === 401) {
         clearSession("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
@@ -517,6 +574,37 @@
       showBanner("error", `[${err.code}] ${err.message}`);
     } finally {
       renderSelectedJob();
+    }
+  });
+
+  els.preferenceForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!state.user) return;
+    hideBanner();
+    const chosen = els.preferenceSelect.value;
+    els.btnSavePreference.disabled = true;
+    try {
+      const updatedUser = await apiFetch(
+        `/users/${encodeURIComponent(state.user.id)}/notification-channel`,
+        {
+          method: "PUT",
+          body: JSON.stringify({ notification_channel: chosen }),
+        }
+      );
+      state.user = updatedUser;
+      renderAuthView();
+      showBanner(
+        "success",
+        `Đã lưu kênh nhận thông báo: ${updatedUser.notification_channel}.`
+      );
+    } catch (err) {
+      if (err.isNetworkError) {
+        showBanner("error", err.message);
+        return;
+      }
+      showBanner("error", `[${err.code}] ${err.message}`);
+    } finally {
+      els.btnSavePreference.disabled = false;
     }
   });
 

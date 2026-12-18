@@ -1,20 +1,21 @@
 flowchart LR
     Coord(["Điều phối viên (Coordinator)"])
     Tech(["Kỹ thuật viên (Technician)"])
-    NotifSvc[["Dịch vụ thông báo nội bộ (BackgroundTasks + SQLite)"]]
+    NotifSvc[["Dịch vụ thông báo đa kênh (Strategy/Factory + BackgroundTasks + SQLite)"]]
 
     subgraph System["Ranh giới hệ thống: a101-helpdesk (Phòng học A101)"]
         direction TB
 
-        subgraph CurrentScope["Phạm vi hiện tại (MVP Demo A101)"]
+        subgraph CurrentScope["Phạm vi hiện tại (Tutorial 6 + Tutorial 7)"]
             UC_LOGIN("UC-01: Đăng nhập & Xác thực JWT [FR-01, NFR-04]")
             UC_CREATE("UC-02: Tạo phiếu sự cố [FR-02, FR-05]")
             UC_LIST_ALL("UC-03: Xem & lọc toàn bộ phiếu [FR-03, NFR-01]")
             UC_ASSIGN("UC-04: Phân công phiếu cho KTV sẵn sàng [FR-04, FR-05, NFR-02]")
             UC_CHECK_AVAIL("UC-04a: Kiểm tra sẵn sàng & chống giao trùng tại thời điểm ghi [FR-04, NFR-02]")
-            UC_SEND_NOTIF("UC-05: Ghi thông báo hộp thư nội bộ sau commit [FR-06, NFR-03]")
+            UC_SEND_NOTIF("UC-05: Gửi thông báo theo kênh người nhận sau commit [FR-06, FR-10, NFR-03]")
             UC_VIEW_MINE("UC-06: Xem phiếu được giao của mình [FR-03]")
-            UC_VIEW_INBOX("UC-07: Xem hộp thư thông báo cá nhân [FR-06]")
+            UC_VIEW_INBOX("UC-07: Xem hộp thư nội bộ & hộp thư email cục bộ [FR-06, FR-10]")
+            UC_PREF("UC-10: Xem & đổi kênh nhận thông báo cá nhân (IN_APP / EMAIL) [FR-10]")
             UC_RELOAD_409("UC-04b: Tải lại danh sách khi gặp xung đột 409 [FR-07]")
         end
 
@@ -33,6 +34,7 @@ flowchart LR
     Tech --> UC_LOGIN
     Tech --> UC_VIEW_MINE
     Tech --> UC_VIEW_INBOX
+    Tech --> UC_PREF
     Tech -.-> UC_OFFLINE
 
     UC_CREATE -. "<<include>> (bắt buộc)" .-> UC_LOGIN
@@ -43,6 +45,7 @@ flowchart LR
     UC_RELOAD_409 -. "<<extend>> (tùy chọn khi HTTP 409)" .-> UC_ASSIGN
     UC_VIEW_MINE -. "<<include>> (bắt buộc)" .-> UC_LOGIN
     UC_VIEW_INBOX -. "<<include>> (bắt buộc)" .-> UC_LOGIN
+    UC_PREF -. "<<include>> (bắt buộc)" .-> UC_LOGIN
 
     UC_SEND_NOTIF --> NotifSvc
     NotifSvc --> UC_VIEW_INBOX

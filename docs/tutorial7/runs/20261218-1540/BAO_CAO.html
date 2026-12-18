@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Báo Cáo Tutorial 7 — Kiểm Thử &amp; Bảo Trì A101 Helpdesk</title>
+  <style>
+    :root {
+      --bg: #f6f8fc;
+      --card: #ffffff;
+      --border: #dce3ef;
+      --text: #172133;
+      --muted: #54627a;
+      --primary: #1d4ed8;
+      --green-bg: #ecfdf5;
+      --green-bd: #6ee7b7;
+      --green-tx: #065f46;
+      --amber-bg: #fffbeb;
+      --amber-bd: #fcd34d;
+      --amber-tx: #92400e;
+      --blue-bg: #eff6ff;
+      --blue-bd: #93c5fd;
+      --blue-tx: #1e3a8a;
+      --red-bg: #fef2f2;
+      --red-bd: #fca5a5;
+      --red-tx: #991b1b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    header {
+      background: linear-gradient(135deg, #1e3a8a, #1d4ed8);
+      color: #fff;
+      padding: 28px 24px;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+    header h1 { margin: 0 0 8px; font-size: 1.65rem; }
+    header p { margin: 4px 0; opacity: 0.92; font-size: 0.94rem; }
+    .meta-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .pill {
+      display: inline-block;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: rgba(255,255,255,0.16);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.28);
+    }
+    main { padding: 24px 0 48px; }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    .kpi {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: 0 2px 8px rgba(15,23,42,0.04);
+    }
+    .kpi .label { font-size: 0.82rem; color: var(--muted); font-weight: 600; }
+    .kpi .value { font-size: 1.55rem; font-weight: 700; margin: 4px 0; color: var(--primary); }
+    .kpi .sub { font-size: 0.8rem; color: var(--muted); }
+    section.card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 22px 24px;
+      margin-bottom: 18px;
+      box-shadow: 0 2px 8px rgba(15,23,42,0.04);
+    }
+    h2 {
+      margin: 0 0 12px;
+      font-size: 1.18rem;
+      color: #0f172a;
+      border-bottom: 2px solid #e2e8f0;
+      padding-bottom: 6px;
+    }
+    h3 { margin: 16px 0 8px; font-size: 1rem; color: #1e293b; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0;
+      font-size: 0.88rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 9px 11px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: #f1f5f9; font-weight: 700; }
+    code {
+      background: #eef2ff;
+      color: #1e3a8a;
+      padding: 1px 5px;
+      border-radius: 5px;
+      font-size: 0.86em;
+      font-family: Consolas, "Courier New", monospace;
+    }
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px 16px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-size: 0.82rem;
+      line-height: 1.45;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .b-ok { background: var(--green-bg); color: var(--green-tx); border: 1px solid var(--green-bd); }
+    .b-sim { background: var(--amber-bg); color: var(--amber-tx); border: 1px solid var(--amber-bd); }
+    .b-info { background: var(--blue-bg); color: var(--blue-tx); border: 1px solid var(--blue-bd); }
+    .b-warn { background: var(--red-bg); color: var(--red-tx); border: 1px solid var(--red-bd); }
+    .callout {
+      border-radius: 10px;
+      padding: 12px 15px;
+      margin: 12px 0;
+      font-size: 0.9rem;
+    }
+    .callout.info { background: var(--blue-bg); border: 1px solid var(--blue-bd); color: var(--blue-tx); }
+    .callout.sim { background: var(--amber-bg); border: 1px solid var(--amber-bd); color: var(--amber-tx); }
+    .callout.ok { background: var(--green-bg); border: 1px solid var(--green-bd); color: var(--green-tx); }
+    .links-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 10px 0 18px;
+    }
+    .links-bar a {
+      text-decoration: none;
+      background: #fff;
+      color: var(--primary);
+      border: 1px solid #bfdbfe;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      font-weight: 600;
+    }
+    .links-bar a:hover { background: #eff6ff; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 820px) { .grid-2 { grid-template-columns: 1fr; } }
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.82rem;
+      padding: 18px;
+      border-top: 1px solid var(--border);
+      background: #fff;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>Báo Cáo Tutorial 7 — Kiểm Thử &amp; Bảo Trì A101 Helpdesk</h1>
+      <p>Hồ sơ nghiệm thu ngoại tuyến (tự chứa, không phụ thuộc mạng) cho dự án <strong>a101-helpdesk</strong> kế thừa từ Tutorial 6.</p>
+      <div class="meta-pills">
+        <span class="pill">Commit mốc: 09ec1fa</span>
+        <span class="pill">Phiên chạy: 20261218-1540</span>
+        <span class="pill">Python 3.12.13 • FastAPI 0.168.1 • SQLAlchemy 2.1.10</span>
+        <span class="pill">Hồi quy cuối: 41/41 Passed • Coverage 94% • Ruff 0 lỗi</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="links-bar">
+      <a href="BAO_CAO.md">BAO_CAO.md</a>
+      <a href="PHIEU_REVIEW.md">PHIEU_REVIEW.md</a>
+      <a href="LOI_TRINH_BAY.md">LOI_TRINH_BAY.md (Người 5)</a>
+      <a href="00-baseline.md">00-baseline.md</a>
+      <a href="01-first/test_plan.md">01-first/ (Bộ test đầu)</a>
+      <a href="02-review.md">02-review.md</a>
+      <a href="03-persistence/persistence-check.md">03-persistence/</a>
+      <a href="04-fix/fix-report.md">04-fix/ (Lỗi mô phỏng)</a>
+      <a href="05-impact.md">05-impact.md</a>
+      <a href="06-regression/regression-report.md">06-regression/</a>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="label">Mốc ban đầu (Tutorial 6)</div>
+        <div class="value">18 / 18</div>
+        <div class="sub">Coverage tổng 93% • Ruff 0 lỗi</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Hồi quy cuối (Tutorial 7)</div>
+        <div class="value">41 / 41</div>
+        <div class="sub">Coverage tổng 94% • Ruff 0 lỗi</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Phủ riêng job_service.py</div>
+        <div class="value">62%</div>
+        <div class="sub">100% AssignJobService • Chừa 8 ca cho SV</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Tranh chấp đồng thời thật</div>
+        <div class="value">10 / 10</div>
+        <div class="sub">Hỗn hợp An (IN_APP) &amp; Chi (EMAIL)</div>
+      </div>
+    </div>
+
+    <section class="card">
+      <h2>1. Yêu cầu, Phạm vi kế thừa &amp; Mốc ban đầu <span class="badge b-info">Kết quả ban đầu</span></h2>
+      <p>Kế thừa nguyên trạng kho lưu trữ <code>D:\Tuto6_7\a101-helpdesk</code> tại commit <code>09ec1fa</code> mà không tạo dự án mẫu, không reset dữ liệu demo <code>a101_demo.db</code> và không sửa 18 test cũ trước khi lập mốc. Chi tiết tại <a href="00-baseline.md">00-baseline.md</a>.</p>
+      <table>
+        <thead>
+          <tr><th>Mã lệch</th><th>Đối chiếu đặc tả / sơ đồ vs. mã thật</th><th>Đánh giá &amp; Xử lý</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>D-01</code></td><td><code>spec_assign_job.md</code> ghi thông điệp 400 là <em>"Dữ liệu yêu cầu phân công không hợp lệ."</em> còn <code>src/main.py:93</code> trả <em>"Dữ liệu yêu cầu không hợp lệ."</em></td><td>Khớp HTTP <code>400</code> và <code>code=INVALID_REQUEST</code>; ghi nhận để BA/nhóm chốt.</td></tr>
+          <tr><td><code>D-02</code></td><td>Sơ đồ <code>assign.mmd</code> cũ vẽ kiểm tra KTV trước <code>JOB_ALREADY_ASSIGNED</code>, ngược với <code>spec_assign_job.md</code> §3 và <code>job_repository.py</code>.</td><td>Đã đồng bộ lại thứ tự đúng trong <code>docs/diagrams/assign.mmd</code> ở Mục 15.</td></tr>
+          <tr><td><code>D-03</code></td><td><code>docs/05-design.md</code> ghi <code>busy_timeout=5000</code>, mã thật <code>src/db/database.py:38</code> đặt <code>10000</code>.</td><td>Ghi nhận trong tài liệu thiết kế cập nhật.</td></tr>
+          <tr><td><code>D-04</code></td><td>Dòng 88 của <code>JobManagementService.create_job</code> chưa được phủ vì Pydantic chặn ở tầng Router.</td><td>Đưa vào danh sách ca biên cho sinh viên tự viết (<code>SV-03</code>).</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>2. Bộ kiểm thử AI tạo lần đầu &amp; 3. Đánh giá chất lượng + Độ bao phủ</h2>
+      <p>Bản đầu lưu nguyên trạng (đuôi <code>.txt</code>) tại <a href="01-first/test_job_service.py.txt">test_job_service.py.txt</a>, <a href="01-first/test_job_router.py.txt">test_job_router.py.txt</a> và <a href="01-first/pytest-first-run.log">pytest-first-run.log</a>. Đánh giá 4 tiêu chí tại <a href="02-review.md">02-review.md</a>.</p>
+      <table>
+        <thead>
+          <tr><th>Lần đo (<code>pytest tests/test_job_service.py -v --cov=src.service --cov-report=term-missing</code>)</th><th>Kết quả</th><th>Stmts</th><th>Miss</th><th>Dòng thiếu</th><th>Cover</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Lần 1 — Bản đầu trước cải tiến (<code>01-first</code>)</td><td><code>6 passed</code> (0.82s)</td><td>40</td><td>15</td><td><code>69, 81-103, 114, 123-125</code></td><td><strong>62%</strong></td></tr>
+          <tr><td>Lần 2 — Sau siết assertion ở 6 ca sẵn có (<code>02-review</code>)</td><td><code>6 passed</code> (0.66s)</td><td>40</td><td>15</td><td><code>69, 81-103, 114, 123-125</code></td><td><strong>62%</strong></td></tr>
+          <tr><td>Lần 3 — Sau nâng cấp tiêm <code>MagicMock(spec=NotificationStrategy)</code></td><td><code>6 passed</code> (0.58s)</td><td>47</td><td>18</td><td><code>86, 98-120, 131, 140-142, 152-156</code></td><td><strong>62%</strong></td></tr>
+        </tbody>
+      </table>
+      <div class="callout info">
+        <strong>Bài học chất lượng kiểm thử:</strong> Ở lần 2, độ phủ câu lệnh giữ nguyên <strong>62%</strong> nhưng khả năng phát hiện lỗi tăng mạnh nhờ khóa chặt thứ tự gọi <code>repo.assign_job_atomic -&gt; schedule_task</code>, cấm gọi đồng bộ <code>dispatch_assignment</code>, và kiểm tra đủ <code>status_code</code> + tham số xuống repo. Agent <strong>không tự viết thay 8 ca biên <code>SV-01..SV-08</code></strong> (liệt kê tại <a href="PHIEU_REVIEW.md">PHIEU_REVIEW.md</a>) để sinh viên tự viết nâng độ phủ <code>job_service.py</code> lên <code>&gt;= 90%</code>.
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>4. Đối chiếu dữ liệu bền vững &amp; 5. Lỗi mô phỏng / Bản sửa tối thiểu</h2>
+      <div class="grid-2">
+        <div>
+          <h3>Phiên bản gốc <span class="badge b-ok">Lưu đúng</span></h3>
+          <p><code>tests/test_persistence_integration.py</code> tạo phiếu <code>A101-INT</code> và KTV sẵn sàng bằng Repository thật trên SQLite tạm, gọi <code>POST /jobs/{id}/assign</code> rồi mở <strong>kết nối <code>sqlite3.connect()</code> thô mới</strong> (không qua ORM cache).</p>
+          <ul>
+            <li>API trả <code>200</code>: <code>status="assigned"</code>.</li>
+            <li>SQLite kết nối mới: <code>status="assigned"</code>, đúng <code>assignee_id</code> &amp; <code>assignee_email</code>.</li>
+            <li>Tách bạch bằng chứng: <strong>1 lần đã lên lịch</strong> và <strong>1 bản ghi đã ghi vào hộp thư</strong>.</li>
+          </ul>
+          <p>Chi tiết: <a href="03-persistence/persistence-check.md">03-persistence/persistence-check.md</a>.</p>
+        </div>
+        <div>
+          <h3>Bản sao tạm độc lập <span class="badge b-sim">Lỗi mô phỏng</span></h3>
+          <p>Theo Mục 11–12, chỉ trên bản sao tạm <code>scratch/a101-sim-bug</code> (repo gốc không đổi), bỏ <code>status = :new_status</code> khỏi câu <code>UPDATE repair_jobs</code> (<a href="04-fix/simulated-bug.diff">simulated-bug.diff</a>):</p>
+          <ul>
+            <li><strong>Trước sửa:</strong> <code>test_job_service.py</code> (Mock) <strong>6/6 PASSED</strong> (lọt lỗi!), <code>test_persistence_integration.py</code> <strong>FAILED</strong> (<code>SQLite='unassigned'</code> vs <code>API='assigned'</code>).</li>
+            <li><strong>Sau sửa tối thiểu:</strong> <strong>30/30 PASSED</strong> (16.04s).</li>
+          </ul>
+          <p>Chi tiết: <a href="04-fix/fix-report.md">04-fix/fix-report.md</a>.</p>
+        </div>
+      </div>
+      <div class="callout sim">
+        <strong>Vì sao Mock bỏ lọt lỗi SQL?</strong> <code>MagicMock(spec=JobRepository)</code> chỉ kiểm tra lời gọi phương thức và trả đối tượng <code>RepairJob</code> dựng sẵn trong bộ nhớ, chưa bao giờ thực thi câu lệnh SQL <code>UPDATE</code> thật trên SQLite. Phản hồi API cũng phản ánh đối tượng trong bộ nhớ, nên chỉ Integration Test đọc lại từ kết nối DB mới phát hiện được sai lệch trên đĩa.
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>6. Phân tích tác động &amp; Thiết kế mới (Strategy + Factory) <span class="badge b-ok">Bản mở rộng</span></h2>
+      <p>Phân tích tác động lập trước khi sửa mã tại <a href="05-impact.md">05-impact.md</a>. Đối chiếu sơ đồ trước–sau: <a href="diagrams-before/classes.mmd">classes (trước)</a> → <a href="diagrams-after/classes.mmd">classes (sau)</a> và <a href="diagrams-before/assign.mmd">assign (trước)</a> → <a href="diagrams-after/assign.mmd">assign (sau)</a>.</p>
+      <table>
+        <thead>
+          <tr><th>Thành phần</th><th>Thiết kế đã triển khai</th><th>Nguyên tắc SOLID đảm bảo</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>src/db/models.py</code>, <code>src/db/database.py</code></td><td>Cột <code>notification_preference</code> (mặc định <code>IN_APP</code>), migration tự động an toàn trong <code>init_db()</code> cho DB cũ, và bảng <code>email_outbox</code> cục bộ (không SMTP thật).</td><td>Tương thích ngược dữ liệu cũ 100%.</td></tr>
+          <tr><td><code>src/notification/strategy.py</code></td><td><code>NotificationStrategy.send(recipient, message)</code>, <code>InAppNotificationStrategy</code> (tái sử dụng <code>InAppNotificationDispatcher</code>), <code>EmailNotificationStrategy</code>.</td><td>SRP — tách biệt từng kênh gửi.</td></tr>
+          <tr><td><code>src/notification/factory.py</code></td><td><code>get_notification_strategy(preference, ...)</code> và <code>PreferenceNotificationStrategy</code> đặt <strong>bên ngoài Service</strong>.</td><td><strong>OCP</strong> — thêm kênh thứ 3 (<code>SMS</code>) chỉ tạo Strategy + đăng ký tại Factory.</td></tr>
+          <tr><td><code>src/service/job_service.py</code></td><td><code>AssignJobService</code> phụ thuộc duy nhất <code>NotificationStrategy</code>, <strong>giữ nguyên chữ ký công khai <code>assign()</code></strong>, <strong>0 nhánh chọn kênh trong <code>assign()</code></strong>.</td><td><strong>DIP &amp; OCP</strong> — đã chứng minh bằng test thêm kênh <code>SMS</code> không sửa Service.</td></tr>
+          <tr><td><code>src/api/auth_router.py</code>, <code>notification_router.py</code>, <code>src/static/*</code></td><td><code>GET /auth/me</code>, <code>PUT /users/{id}/notification-preference</code> (chặn đổi kênh người khác <code>403</code>, kênh sai <code>400</code>), <code>GET /notifications/emails</code>, thẻ chọn kênh &amp; hộp thư email cục bộ trên UI.</td><td>RBAC phía máy chủ &amp; cô lập hộp thư từng KTV.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>7. Kết quả Hồi quy toàn hệ thống &amp; Giới hạn còn lại</h2>
+      <div class="callout ok">
+        <strong>Lệnh chạy cuối:</strong> <code>.\.venv\Scripts\python.exe -m pytest tests -v</code> → <strong>41 passed, 0 failed, 0 skipped</strong> (46.92s) • <code>ruff check src tests scripts</code> → <strong>All checks passed!</strong> (0 lỗi) • Độ phủ tổng: <strong>94%</strong> (<code>940</code> Stmts, <code>58</code> Miss; tất cả mô-đun mới đạt <strong>100%</strong>). Chi tiết tại <a href="06-regression/regression-report.md">06-regression/regression-report.md</a>.
+      </div>
+      <table>
+        <thead>
+          <tr><th>Tình huống hồi quy (Mục 16)</th><th>Kết quả xác minh</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Chưa chọn / Nâng cấp DB cũ Tutorial 6 / Chọn <code>IN_APP</code></td><td><span class="badge b-ok">Đạt</span> 1 tin nội bộ, 0 email; bản ghi cũ bảo toàn và tự mặc định <code>IN_APP</code>.</td></tr>
+          <tr><td>Chọn <code>EMAIL</code>, lưu, tải lại (<code>GET /auth/me</code>) và giao phiếu</td><td><span class="badge b-ok">Đạt</span> Giữ bền vững <code>EMAIL</code>; sinh đúng 1 thư thử cục bộ đúng địa chỉ &amp; nội dung; 0 tin nội bộ.</td></tr>
+          <tr><td>Lỗi, giao trùng &amp; <strong>10 cặp đồng thời thật</strong> (<code>threading.Barrier</code>)</td><td><span class="badge b-ok">Đạt</span> Ca lỗi tạo 0 tin &amp; 0 email; 10/10 cặp hỗn hợp An (<code>IN_APP</code>) vs Chi (<code>EMAIL</code>) đạt <code>{200, 409}</code>, đúng 1 phân công và đúng 1 thông báo ở kênh người thắng.</td></tr>
+          <tr><td>Hai người nhận liên tiếp (Chi <code>EMAIL</code>, An <code>IN_APP</code>)</td><td><span class="badge b-ok">Đạt</span> Đúng kênh từng người, cô lập hoàn toàn phiếu và hộp thư giữa Chi và An.</td></tr>
+          <tr><td>Đổi kênh người khác &amp; nhập kênh sai (<code>SMS</code>, rỗng, sai kiểu)</td><td><span class="badge b-ok">Đạt</span> Từ chối <code>403 FORBIDDEN</code> / <code>400 INVALID_REQUEST</code> (không <code>422</code>) và giữ nguyên lựa chọn cũ.</td></tr>
+        </tbody>
+      </table>
+
+      <h3>Giới hạn còn lại &amp; Hạng mục chưa xác minh <span class="badge b-warn">Cần lưu ý khi review</span></h3>
+      <ul>
+        <li><strong>Giao diện thẻ chọn kênh mới:</strong> Đã hoàn thiện ở <code>src/static/index.html</code> và <code>src/static/app.js</code>, toàn bộ luồng nghiệp vụ đã kiểm chứng tự động qua API + SQLite thật (<code>TestClient</code>), <strong>chưa chạy phiên trình duyệt tương tác trực tiếp để chụp ảnh màn hình phần UI mới</strong>.</li>
+        <li><strong>Đo <code>NFR-01</code> kèm <code>--cov</code>:</strong> Khi bật line-tracing <code>pytest-cov</code> trên 5 luồng đồng thời x 100 bản ghi, latency <code>p95</code> tăng lên <code>591.77ms</code> do overhead đo phủ; khi chạy chuẩn không gắn tracer (<code>pytest tests -v</code>), <code>NFR-01</code> và toàn bộ <code>41/41</code> ca đều đạt.</li>
+        <li><strong>Độ tin cậy tác vụ nền &amp; Email thật:</strong> Vẫn dùng <code>FastAPI BackgroundTasks</code> (chưa có outbox worker khi crash sau commit) và hộp thư <code>email_outbox</code> cục bộ (không cấu hình SMTP thật).</li>
+        <li><strong>Phần dành riêng cho sinh viên:</strong> 8 ca biên <code>SV-01..SV-08</code> trong <a href="PHIEU_REVIEW.md">PHIEU_REVIEW.md</a> chưa được viết thay.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer>
+    A101 Helpdesk • Hồ sơ nghiệm thu ngoại tuyến Tutorial 7 • Sinh tự động kèm bằng chứng chạy thật (không chứa khóa bí mật từ <code>.env</code>).
+  </footer>
+</body>
+</html>

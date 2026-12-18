@@ -12,9 +12,11 @@ from src.domain.repair_job import (
     InvalidInputError,
     JobPriority,
     JobStatus,
+    NotificationChannel,
     RepairJob,
     Technician,
     User,
+    UserRole,
 )
 from src.notification.dispatcher import NotificationDispatcher
 from src.repository.job_repository import JobRepository
@@ -41,7 +43,7 @@ class AssignJobService:
         assignee_email: str,
         schedule_task: TaskScheduler,
     ) -> RepairJob:
-        """Kiểm tra quyền, gọi cập nhật nguyên tử rồi mới lên lịch thông báo nền."""
+        """Kiểm tra quyền, cập nhật nguyên tử rồi mới lên lịch thông báo theo kênh đã chốt."""
         if not actor.is_coordinator():
             raise ForbiddenError("Bạn không có quyền phân công phiếu sự cố.")
 
@@ -51,12 +53,14 @@ class AssignJobService:
         )
 
         # Chỉ lên lịch tác vụ thông báo nền SAU KHI giao dịch DB đã COMMIT thành công.
+        # Không có nhánh chọn kênh trong Service: truyền kênh đã đọc sang Dispatcher.
         if updated_job.assignee_id is not None and updated_job.assignee_email is not None:
             schedule_task(
                 self._notification_dispatcher.dispatch_assignment,
                 updated_job,
                 updated_job.assignee_id,
                 updated_job.assignee_email,
+                updated_job.assignee_notification_channel,
             )
 
         return updated_job
@@ -123,3 +127,17 @@ class JobManagementService:
         if not actor.is_coordinator():
             raise ForbiddenError("Chỉ điều phối viên mới có quyền xem danh sách kỹ thuật viên.")
         return self._job_repo.list_technicians()
+
+    def update_notification_channel(
+        self,
+        *,
+        actor: User,
+        target_user_id: str,
+        channel: NotificationChannel,
+    ) -> User:
+        """Chỉ chính kỹ thuật viên đó mới được cập nhật kênh nhận thông báo của mình."""
+        if actor.role != UserRole.TECHNICIAN or actor.id != target_user_id:
+            raise ForbiddenError(
+                "Bạn chỉ có quyền thay đổi kênh nhận thông báo cho chính tài khoản kỹ thuật viên."
+            )
+        return self._job_repo.update_notification_channel(target_user_id, channel)

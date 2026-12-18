@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
-from sqlalchemy import Engine, create_engine, event
+from sqlalchemy import Engine, create_engine, event, inspect, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from src.db.models import Base
@@ -57,5 +57,16 @@ def create_session_factory(engine: Engine) -> sessionmaker[Session]:
 
 
 def init_db(engine: Engine) -> None:
-    """Tạo toàn bộ bảng cơ sở dữ liệu nếu chưa tồn tại."""
+    """Tạo toàn bộ bảng cơ sở dữ liệu nếu chưa tồn tại và chạy migration an toàn cho DB cũ."""
     Base.metadata.create_all(bind=engine)
+    inspector = inspect(engine)
+    if "users" in inspector.get_table_names():
+        columns = {col["name"] for col in inspector.get_columns("users")}
+        if "notification_channel" not in columns:
+            with engine.begin() as conn:
+                conn.execute(
+                    text(
+                        "ALTER TABLE users "
+                        "ADD COLUMN notification_channel VARCHAR(32)"
+                    )
+                )

@@ -12,7 +12,7 @@ from sqlalchemy import Engine, delete
 from src.auth.security import hash_password
 from src.config import AppConfig
 from src.db.database import create_db_engine, create_session_factory, init_db
-from src.db.models import NotificationModel, RepairJobModel, UserModel
+from src.db.models import EmailOutboxModel, NotificationModel, RepairJobModel, UserModel
 from src.domain.repair_job import (
     JobPriority,
     JobStatus,
@@ -132,6 +132,7 @@ def seed_demo_data(engine: Engine, *, default_password: str) -> dict[str, int]:
                         password_hash=hash_password(default_password),
                         role=item["role"],
                         availability=item["availability"],
+                        notification_channel=None,
                         created_at=base_time,
                     )
                 )
@@ -173,6 +174,7 @@ def reset_demo_data(engine: Engine, *, default_password: str) -> dict[str, int]:
     init_db(engine)
     session_factory = create_session_factory(engine)
     with session_factory() as session:
+        session.execute(delete(EmailOutboxModel))
         session.execute(delete(NotificationModel))
         session.execute(delete(RepairJobModel))
         session.execute(delete(UserModel))

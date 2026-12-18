@@ -27,5 +27,6 @@ htmlcov/
 .mypy_cache/
 .DS_Store
 Thumbs.db
+~$*
 *.log
 *.zip

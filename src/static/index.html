@@ -188,16 +188,52 @@
           </form>
         </div>
 
+        <!-- Cài đặt kênh nhận thông báo (chỉ kỹ thuật viên) -->
+        <div id="preference-card" class="card hidden">
+          <div class="card-header">
+            <h2>Kênh nhận thông báo của tôi</h2>
+            <span id="pref-current-badge" class="count-pill">in_app</span>
+          </div>
+          <p class="muted small">
+            Chọn nhận thông báo phân công trong ứng dụng (<code>in_app</code>) hoặc hộp thư
+            <code>email</code> thử nghiệm cục bộ.
+          </p>
+          <form id="preference-form" class="form-stack">
+            <label class="field">
+              <span>Kênh ưu tiên</span>
+              <select id="preference-select" required>
+                <option value="in_app">Trong ứng dụng (in_app — mặc định)</option>
+                <option value="email">Email thử nghiệm cục bộ (email)</option>
+              </select>
+            </label>
+            <button id="btn-save-preference" type="submit" class="btn btn-primary btn-full">
+              Lưu kênh nhận thông báo
+            </button>
+          </form>
+        </div>
+
         <!-- Hộp thư thông báo cá nhân -->
         <div id="inbox-card" class="card">
           <div class="card-header">
-            <h2>Hộp thư thông báo cá nhân</h2>
+            <h2>Hộp thư thông báo nội bộ (in_app)</h2>
             <span id="inbox-count" class="count-pill">0 tin</span>
           </div>
           <p class="muted small">
             Hiển thị thông báo nội bộ dành riêng cho tài khoản đang đăng nhập.
           </p>
           <div id="inbox-list" class="inbox-list"></div>
+        </div>
+
+        <!-- Hộp thư Email giả lập cục bộ -->
+        <div id="email-inbox-card" class="card">
+          <div class="card-header">
+            <h2>Hộp thư Email cục bộ (thử nghiệm)</h2>
+            <span id="email-inbox-count" class="count-pill">0 thư</span>
+          </div>
+          <p class="muted small">
+            Thư thử nghiệm cục bộ sinh ra khi kỹ thuật viên chọn kênh <code>email</code> (không gửi ra ngoài).
+          </p>
+          <div id="email-inbox-list" class="inbox-list"></div>
         </div>
       </aside>
     </section>

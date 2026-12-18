@@ -18,6 +18,7 @@
 | **FR-07** | Hệ thống phải cung cấp giao diện web cùng nguồn hỗ trợ đăng nhập, lọc phiếu, tạo phiếu, chọn kỹ thuật viên, giao việc, xem hộp thư cá nhân, hiển thị hướng dẫn thử lại khi lỗi mạng và tự tải lại dữ liệu khi gặp mã `409`. | Q-04, Q-08, Phần 16 | P1 (Should) | Chạy luồng đầu-cuối trên trình duyệt cục bộ: giao A101 cho An, tải lại trang, chuyển sang phiên An xem hộp thư, mô phỏng lỗi `409` và mất mạng để kiểm tra phản hồi UI. | Hiện tại |
 | **FR-08** | Hệ thống phải cho phép kỹ thuật viên xem lại danh sách phiếu đã đồng bộ gần nhất khi thiết bị mất kết nối mạng, trong khi vẫn chặn thao tác ghi ngoại tuyến. | Q-08, Phần 5 & 7 | P2 (Could) | Lưu vào backlog tương lai; kiểm thử bằng chế độ Offline trên trình duyệt khi triển khai. | Tương lai |
 | **FR-09** | Hệ thống phải xuất báo cáo tổng hợp tình hình tiếp nhận và xử lý sự cố vào cuối ngày cho phòng thiết bị và đại diện nhà trường. | Q-01, Phần 5 & 7 | P2 (Could) | Lưu vào backlog tương lai; kiểm thử bằng đối chiếu số liệu phiếu trong ngày. | Tương lai |
+| **FR-10** | Hệ thống phải cho phép mỗi kỹ thuật viên tự xem, thay đổi và lưu bền vững kênh nhận thông báo cá nhân (`IN_APP` hoặc `EMAIL` cục bộ giả lập; tài khoản cũ mặc định `IN_APP`), chặn phía máy chủ mọi nỗ lực đổi kênh của người khác (`403`) hoặc nhập kênh sai (`400`), và gửi đúng một thông báo theo lựa chọn của người nhận sau khi phân công commit thành công qua kiến trúc Strategy/Factory ngoài `AssignJobService`. | Tutorial 7 (§13–16) | P0 (Must) | Kiểm thử chọn `IN_APP`/`EMAIL`, tải lại hồ sơ (`GET /auth/me`), 2 người nhận khác kênh liên tiếp (Chi `EMAIL`, An `IN_APP`), từ chối đổi kênh người khác (`403`) & kênh sai (`400`), và 10 cặp tranh chấp đồng thời (`tests/test_notification_channels.py`). | Hiện tại (Tutorial 7) |
 
 ---
 
@@ -37,5 +38,6 @@
 ## 3. Lịch sử chỉnh sửa sau thẩm định
 
 - **v1.0 → v1.1** (theo `docs/03-audit.md`): Làm rõ ràng buộc trường đầu vào của `FR-02`, chuẩn hóa mã lỗi `400`/`409` và bất biến dữ liệu/thông báo của `FR-04`, bổ sung cấu trúc thông báo, khóa chống trùng `event_key` và giới hạn độ tin cậy của `BackgroundTasks` trong `FR-06`.
+- **v1.1 → v1.2** (theo Tutorial 7 §13–15): Bổ sung `FR-10` về lựa chọn kênh nhận thông báo (`IN_APP` / `EMAIL` cục bộ giả lập) cho kỹ thuật viên bằng mẫu Strategy + Factory ngoài `AssignJobService`.
 
 *Bàn giao bản v1.1 sang lập Backlog & Gherkin (`docs/04-backlog.md`, `features/assign_job.feature`) và Kiến trúc sư (`docs/05-design.md`).*

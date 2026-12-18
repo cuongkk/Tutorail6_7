@@ -1,0 +1,21 @@
+diff --git a/src/repository/job_repository.py b/src/repository/job_repository.py
+--- a/src/repository/job_repository.py
++++ b/src/repository/job_repository.py
+@@ -214,7 +214,7 @@ class SQLAlchemyJobRepository(JobRepository):
+         now = utc_now()
+ 
+         with self._engine.connect().execution_options(sqlite_begin_immediate=True) as conn:
+-            with conn.begin():
++            with conn.begin() as tx:
+                 job_row = conn.execute(
+                     text(
+                         "SELECT id, room, title, description, priority, status, "
+@@ -272,6 +272,8 @@ class SQLAlchemyJobRepository(JobRepository):
+                 if update_result.rowcount != 1:
+                     raise JobAlreadyAssignedError("Phiếu sự cố đã được phân công trước đó.")
+ 
++                # [LỖI MÔ PHỎNG — Người 3 Phần 5] Thiếu COMMIT: giao dịch không được chốt xuống đĩa.
++                tx.rollback()
+                 return RepairJob(
+                     job_id=UUID(job_row["id"]),
+                     room=str(job_row["room"]),

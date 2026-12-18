@@ -5,7 +5,9 @@ sequenceDiagram
     participant Service as AssignJobService (job_service.py)
     participant Repo as SQLAlchemyJobRepository (job_repository.py)
     participant DB as SQLite (WAL + BEGIN IMMEDIATE)
-    participant BG as BackgroundTasks (InAppNotificationDispatcher)
+    participant BG as BackgroundTasks (ChannelNotificationDispatcher)
+    participant Factory as NotificationStrategyFactory (factory.py)
+    participant Strategy as InApp / Email Strategy (strategy.py)
 
     Browser->>API: POST /jobs/{job_id}/assign (Authorization: Bearer JWT, {assignee_email})
     API->>API: Xác thực định dạng job_id (UUID) & body
@@ -31,11 +33,16 @@ sequenceDiagram
     alt Không tồn tại phiếu
         Repo->>DB: ROLLBACK
         Repo-->>Service: Raise JobNotFoundError
-        Service-->>API: Raise JobNotFoundError
         API-->>Browser: 404 Not Found {"code": "JOB_NOT_FOUND", ...}
     end
 
-    Repo->>DB: SELECT technician WHERE email = :assignee_email AND role = 'technician'
+    alt Phiếu đã giao (status != 'unassigned' hoặc assignee_id IS NOT NULL)
+        Repo->>DB: ROLLBACK
+        Repo-->>Service: Raise JobAlreadyAssignedError
+        API-->>Browser: 409 Conflict {"code": "JOB_ALREADY_ASSIGNED", ...}
+    end
+
+    Repo->>DB: SELECT id, email, availability, notification_channel FROM users WHERE email = :email AND role = 'technician'
     alt Email không thuộc kỹ thuật viên
         Repo->>DB: ROLLBACK
         Repo-->>Service: Raise AssigneeNotTechnicianError
@@ -49,21 +56,28 @@ sequenceDiagram
     end
 
     Repo->>DB: UPDATE repair_jobs SET status='assigned', assignee_id=:tech_id, assignee_email=:email WHERE id=:job_id AND status='unassigned' AND assignee_id IS NULL
-    alt rowcount == 0 (phiếu đã được giao trước đó hoặc bị tranh chấp đồng thời)
+    alt rowcount != 1 (tranh chấp đồng thời)
         Repo->>DB: ROLLBACK
         Repo-->>Service: Raise JobAlreadyAssignedError
         API-->>Browser: 409 Conflict {"code": "JOB_ALREADY_ASSIGNED", ...}
     end
 
-    Repo->>DB: COMMIT (chốt trạng thái & người nhận nguyên tử)
-    Repo-->>Service: Trả về RepairJob đã cập nhật
+    Repo->>DB: COMMIT (chốt trạng thái, người nhận & đọc notification_channel: NULL -> in_app)
+    Repo-->>Service: Trả về RepairJob (kèm assignee_notification_channel đã chốt)
 
-    Note over Service,BG: Chỉ lên lịch thông báo SAU KHI DB COMMIT thành công
-    Service->>BG: schedule_task(dispatcher.dispatch_assignment, job, tech_id, email)
+    Note over Service,BG: Chỉ lên lịch SAU COMMIT; không có nhánh chọn kênh trong Service
+    Service->>BG: schedule_task(dispatcher.dispatch_assignment, job, tech_id, email, channel)
     Service-->>API: Trả về RepairJob
     API-->>Browser: 200 OK {"job_id": ..., "assignee_email": ..., "status": "assigned"}
 
     par Chạy nền sau phản hồi HTTP 200
-        BG->>DB: Mở phiên kết nối riêng -> INSERT OR IGNORE notification (UNIQUE event_key)
-        DB-->>BG: COMMIT hộp thư của kỹ thuật viên được giao
+        BG->>Factory: get_strategy(channel)
+        Factory-->>BG: InAppNotificationStrategy hoặc EmailNotificationStrategy
+        BG->>Strategy: send(recipient, message)
+        alt Kênh in_app (hoặc tài khoản cũ NULL)
+            Strategy->>DB: INSERT OR IGNORE notifications (UNIQUE event_key)
+        else Kênh email
+            Strategy->>DB: INSERT OR IGNORE email_outbox (UNIQUE event_key)
+        end
+        DB-->>Strategy: COMMIT hộp thư theo đúng kênh đã chốt trong giao dịch
     end

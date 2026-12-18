@@ -97,13 +97,17 @@ Mọi phản hồi lỗi đều dùng cấu trúc JSON thống nhất:
 
 ---
 
-## 6. Thông báo nền (In-App Notification)
+## 6. Thông báo nền đa kênh (Strategy & Factory — Thống nhất Tutorial 7)
 
 - Chỉ được lên lịch qua `FastAPI BackgroundTasks` **sau khi** giao dịch cập nhật phiếu đã `COMMIT` thành công.
-- Tác vụ nền mở một kết nối SQLite riêng biệt và ghi bản ghi vào hộp thư của đúng kỹ thuật viên nhận việc (`recipient_id`, `recipient_email`).
-- Chống ghi trùng bằng khóa duy nhất theo sự kiện: `event_key = "assign:<job_id>:<assignee_email>"` (ràng buộc `UNIQUE` trong SQLite; nếu trùng sự kiện thì bỏ qua an toàn).
-- Người nhận đọc thông báo của chính mình qua `GET /notifications` với JWT cá nhân (không thấy thông báo của người khác).
-- **Giới hạn đã biết:** Vì chạy bằng `BackgroundTasks` trong tiến trình, nếu tiến trình máy chủ bị tắt đột ngột ngay sau khi commit DB và trước khi tác vụ nền hoàn tất, thông báo có thể không được ghi. Chưa có cơ chế phục hồi (outbox) trong phiên bản demo này.
+- `AssignJobService` giữ nguyên phụ thuộc vào giao diện `NotificationDispatcher` (không chứa nhánh chọn kênh) và chữ ký công khai `assign(actor, job_id, assignee_email, schedule_task) -> RepairJob`.
+- Trong cùng giao dịch `BEGIN IMMEDIATE`, `SQLAlchemyJobRepository.assign_job_atomic` đọc cột `users.notification_channel` (`NULL` chuẩn hóa thành `in_app`) và trả kèm trong `RepairJob.assignee_notification_channel`; Service truyền giá trị kênh đã chốt này sang tác vụ nền (đổi kênh sau khi lên lịch không làm lệch kênh của sự kiện đã giao).
+- Khi tác vụ nền chạy, `ChannelNotificationDispatcher` gọi `NotificationStrategyFactory.get_strategy(channel)` để chọn chiến lược gửi tương ứng:
+  - Kênh `in_app` (hoặc tài khoản cũ `NULL`): `InAppNotificationStrategy` ghi bảng `notifications`, đọc qua `GET /notifications` (không tạo bản ghi email).
+  - Kênh `email`: `EmailNotificationStrategy` ghi bảng `email_outbox` (hộp thư thử nghiệm cục bộ, không gửi ra ngoài) với tiêu đề `[A101] Phân công sự cố phòng <room>: <title>` và thân thư chuẩn, đọc qua `GET /notifications/emails` (không tạo tin nội bộ).
+- Chống ghi trùng bằng khóa duy nhất theo sự kiện trên cả hai bảng: `event_key = "assign:<job_id>:<assignee_email>"` (ràng buộc `UNIQUE` trong SQLite; nếu trùng sự kiện thì bỏ qua an toàn).
+- Kỹ thuật viên tự xem/đổi kênh của chính mình qua `GET /auth/me` và `PUT /users/{user_id}/notification-channel` (hoặc `PATCH /auth/me/notification-channel`) với body `{"notification_channel": "in_app" | "email"}`; mọi nỗ lực đổi kênh người khác trả `403 FORBIDDEN`, nhập kênh sai trả `400 INVALID_REQUEST` (không trả `422`).
+- **Giới hạn đã biết:** Vì chạy bằng `BackgroundTasks` trong tiến trình, nếu tiến trình máy chủ bị tắt đột ngột ngay sau khi commit DB và trước khi tác vụ nền hoàn tất, thông báo có thể không được ghi. Chưa có cơ chế phục hồi (outbox worker độc lập) trong phiên bản demo này.
 
 ---
 

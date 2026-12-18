@@ -10,7 +10,7 @@ from src.auth.security import decode_access_token
 from src.config import AppConfig
 from src.domain.repair_job import UnauthorizedError, User
 from src.repository.job_repository import JobRepository
-from src.repository.notification_repository import NotificationRepository
+from src.repository.notification_repository import EmailOutboxRepository, NotificationRepository
 from src.service.job_service import AssignJobService, JobManagementService
 
 
@@ -29,6 +29,11 @@ def get_notification_repo(request: Request) -> NotificationRepository:
     return request.app.state.notification_repo  # type: ignore[no-any-return]
 
 
+def get_email_outbox_repo(request: Request) -> EmailOutboxRepository:
+    """Lấy EmailOutboxRepository đã tiêm vào app.state."""
+    return request.app.state.email_outbox_repo  # type: ignore[no-any-return]
+
+
 def get_assign_job_service(request: Request) -> AssignJobService:
     """Lấy AssignJobService đã tiêm vào app.state."""
     return request.app.state.assign_job_service  # type: ignore[no-any-return]
@@ -42,6 +47,7 @@ def get_job_management_service(request: Request) -> JobManagementService:
 AppConfigDep = Annotated[AppConfig, Depends(get_app_config)]
 JobRepoDep = Annotated[JobRepository, Depends(get_job_repo)]
 NotificationRepoDep = Annotated[NotificationRepository, Depends(get_notification_repo)]
+EmailOutboxRepoDep = Annotated[EmailOutboxRepository, Depends(get_email_outbox_repo)]
 AssignJobServiceDep = Annotated[AssignJobService, Depends(get_assign_job_service)]
 JobManagementServiceDep = Annotated[JobManagementService, Depends(get_job_management_service)]
 

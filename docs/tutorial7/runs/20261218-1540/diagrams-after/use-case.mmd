@@ -1,0 +1,54 @@
+flowchart LR
+    Coord(["Điều phối viên (Coordinator)"])
+    Tech(["Kỹ thuật viên (Technician)"])
+    NotifSvc[["Dịch vụ thông báo đa kênh (Strategy/Factory + BackgroundTasks + SQLite)"]]
+
+    subgraph System["Ranh giới hệ thống: a101-helpdesk (Phòng học A101)"]
+        direction TB
+
+        subgraph CurrentScope["Phạm vi hiện tại (Tutorial 6 + Tutorial 7)"]
+            UC_LOGIN("UC-01: Đăng nhập & Xác thực JWT [FR-01, NFR-04]")
+            UC_CREATE("UC-02: Tạo phiếu sự cố [FR-02, FR-05]")
+            UC_LIST_ALL("UC-03: Xem & lọc toàn bộ phiếu [FR-03, NFR-01]")
+            UC_ASSIGN("UC-04: Phân công phiếu cho KTV sẵn sàng [FR-04, FR-05, NFR-02]")
+            UC_CHECK_AVAIL("UC-04a: Kiểm tra sẵn sàng & chống giao trùng tại thời điểm ghi [FR-04, NFR-02]")
+            UC_SEND_NOTIF("UC-05: Gửi thông báo theo kênh người nhận sau commit [FR-06, FR-10, NFR-03]")
+            UC_VIEW_MINE("UC-06: Xem phiếu được giao của mình [FR-03]")
+            UC_VIEW_INBOX("UC-07: Xem hộp thư nội bộ & hộp thư email cục bộ [FR-06, FR-10]")
+            UC_PREF("UC-10: Xem & đổi kênh nhận thông báo cá nhân (IN_APP / EMAIL) [FR-10]")
+            UC_RELOAD_409("UC-04b: Tải lại danh sách khi gặp xung đột 409 [FR-07]")
+        end
+
+        subgraph FutureScope["Phạm vi tương lai (Chưa triển khai bản đầu)"]
+            UC_OFFLINE("UC-08: Xem danh sách đã đồng bộ khi ngoại tuyến [FR-08 - Tương lai]")
+            UC_REPORT("UC-09: Xuất báo cáo sự cố cuối ngày [FR-09 - Tương lai]")
+        end
+    end
+
+    Coord --> UC_LOGIN
+    Coord --> UC_CREATE
+    Coord --> UC_LIST_ALL
+    Coord --> UC_ASSIGN
+    Coord -.-> UC_REPORT
+
+    Tech --> UC_LOGIN
+    Tech --> UC_VIEW_MINE
+    Tech --> UC_VIEW_INBOX
+    Tech --> UC_PREF
+    Tech -.-> UC_OFFLINE
+
+    UC_CREATE -. "<<include>> (bắt buộc)" .-> UC_LOGIN
+    UC_LIST_ALL -. "<<include>> (bắt buộc)" .-> UC_LOGIN
+    UC_ASSIGN -. "<<include>> (bắt buộc)" .-> UC_LOGIN
+    UC_ASSIGN -. "<<include>> (bắt buộc)" .-> UC_CHECK_AVAIL
+    UC_ASSIGN -. "<<include>> (sau commit)" .-> UC_SEND_NOTIF
+    UC_RELOAD_409 -. "<<extend>> (tùy chọn khi HTTP 409)" .-> UC_ASSIGN
+    UC_VIEW_MINE -. "<<include>> (bắt buộc)" .-> UC_LOGIN
+    UC_VIEW_INBOX -. "<<include>> (bắt buộc)" .-> UC_LOGIN
+    UC_PREF -. "<<include>> (bắt buộc)" .-> UC_LOGIN
+
+    UC_SEND_NOTIF --> NotifSvc
+    NotifSvc --> UC_VIEW_INBOX
+
+    style FutureScope fill:#f5f5f5,stroke:#888,stroke-dasharray: 5 5
+    style CurrentScope fill:#eef6ff,stroke:#2b6cb0

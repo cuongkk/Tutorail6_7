@@ -28,6 +28,9 @@ class UserModel(Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     availability: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    notification_channel: Mapped[str | None] = mapped_column(
+        String(32), nullable=True, default=None
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now
     )
@@ -82,4 +85,30 @@ class NotificationModel(Base):
     __table_args__ = (
         UniqueConstraint("event_key", name="uq_notifications_event_key"),
         Index("ix_notifications_recipient_created", "recipient_id", "created_at"),
+    )
+
+
+class EmailOutboxModel(Base):
+    """Bảng hộp thư email giả lập cục bộ, chống ghi trùng bằng event_key duy nhất."""
+
+    __tablename__ = "email_outbox"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    job_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("repair_jobs.id"), nullable=False, index=True
+    )
+    recipient_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id"), nullable=False, index=True
+    )
+    recipient_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    subject: Mapped[str] = mapped_column(String(255), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    event_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now
+    )
+
+    __table_args__ = (
+        UniqueConstraint("event_key", name="uq_email_outbox_event_key"),
+        Index("ix_email_outbox_recipient_created", "recipient_id", "created_at"),
     )

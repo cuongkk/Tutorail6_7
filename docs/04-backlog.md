@@ -11,7 +11,7 @@
 | --- | --- | --- | --- | --- |
 | **EP-01** | Xác thực & Phân quyền truy cập | Đảm bảo chỉ điều phối viên và kỹ thuật viên đã xác thực mới thao tác đúng thẩm quyền phía máy chủ. | FR-01, NFR-04 | Hiện tại |
 | **EP-02** | **Vòng đời phiếu sự cố** | Quản lý đầy đủ việc tạo, tra cứu/lọc, phân công và xem phiếu được giao trước giờ học. | FR-02, FR-03, FR-04, FR-05, FR-07, NFR-01, NFR-02 | Hiện tại |
-| **EP-03** | Thông báo nội bộ cho kỹ thuật viên | Gửi và hiển thị thông báo trong hộp thư cá nhân ngay sau khi phân công commit thành công. | FR-06, FR-07, NFR-03 | Hiện tại |
+| **EP-03** | Thông báo đa kênh cho kỹ thuật viên | Gửi và hiển thị thông báo theo kênh cá nhân (`IN_APP` hoặc `EMAIL` cục bộ giả lập) ngay sau khi phân công commit thành công. | FR-06, FR-07, FR-10, NFR-03 | Hiện tại |
 | **EP-04** | Chế độ ngoại tuyến & Báo cáo cuối ngày | Hỗ trợ xem phiếu khi mất sóng và tổng hợp báo cáo cuối ngày cho phòng thiết bị. | FR-08, FR-09 | Tương lai |
 
 ---
@@ -61,5 +61,6 @@
 | --- | --- | --- | --- | --- |
 | **US-05** | EP-01 | Đăng nhập cục bộ cấp JWT và khởi tạo dữ liệu mẫu idempotent + lệnh reset có xác nhận. | FR-01, FR-05, NFR-04 | Hiện tại |
 | **US-06** | EP-03 | Tác vụ nền ghi hộp thư nội bộ chống trùng lặp theo `event_key` sau commit DB. | FR-06, NFR-03 | Hiện tại |
+| **US-09** | EP-03 | Kỹ thuật viên tự chọn kênh nhận thông báo (`IN_APP` hoặc `EMAIL` cục bộ giả lập) trong hồ sơ; mỗi lần giao gửi đúng 1 tin qua kênh người nhận nhờ Strategy/Factory. | FR-10, FR-06, NFR-02 | Hiện tại (Tutorial 7) |
 | **US-07** | EP-04 | Xem danh sách phiếu đã đồng bộ khi ngoại tuyến (read-only cache). | FR-08 | Tương lai |
 | **US-08** | EP-04 | Xuất báo cáo tổng hợp sự cố cuối ngày cho phòng thiết bị. | FR-09 | Tương lai |

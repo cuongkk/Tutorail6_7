@@ -108,6 +108,7 @@ def list_technicians(
             email=tech.email,
             full_name=tech.full_name,
             availability=tech.availability,
+            notification_channel=tech.notification_channel,
         )
         for tech in technicians
     ]

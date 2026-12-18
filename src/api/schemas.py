@@ -7,7 +7,13 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field, field_validator
 
-from src.domain.repair_job import JobPriority, JobStatus, TechnicianAvailability, UserRole
+from src.domain.repair_job import (
+    JobPriority,
+    JobStatus,
+    NotificationChannel,
+    TechnicianAvailability,
+    UserRole,
+)
 
 # Chấp nhận email đúng cú pháp chuẩn bao gồm miền thử nghiệm như an@example.test
 EMAIL_REGEX = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$")
@@ -51,12 +57,29 @@ class LoginRequest(BaseModel):
 
 
 class UserOut(BaseModel):
-    """Thông tin người dùng trả về sau đăng nhập."""
+    """Thông tin người dùng trả về sau đăng nhập và hồ sơ cá nhân."""
 
     id: str
     email: str
     full_name: str
     role: UserRole
+    notification_channel: NotificationChannel = NotificationChannel.IN_APP
+
+
+class UpdateNotificationChannelRequest(BaseModel):
+    """Yêu cầu cập nhật kênh nhận thông báo của kỹ thuật viên."""
+
+    notification_channel: NotificationChannel
+
+    @field_validator("notification_channel", mode="before")
+    @classmethod
+    def check_channel(cls, value: object) -> str:
+        if not isinstance(value, str):
+            raise ValueError("Kênh thông báo phải là chuỗi hợp lệ (in_app hoặc email).")
+        normalized = value.strip().lower()
+        if normalized not in {c.value for c in NotificationChannel}:
+            raise ValueError("Kênh thông báo chỉ chấp nhận in_app hoặc email.")
+        return normalized
 
 
 class LoginResponse(BaseModel):
@@ -74,6 +97,7 @@ class TechnicianOut(BaseModel):
     email: str
     full_name: str
     availability: TechnicianAvailability
+    notification_channel: NotificationChannel = NotificationChannel.IN_APP
 
 
 class CreateJobRequest(BaseModel):
@@ -140,5 +164,17 @@ class NotificationOut(BaseModel):
     job_id: str
     recipient_email: str
     message: str
+    event_key: str
+    created_at: datetime
+
+
+class EmailMessageOut(BaseModel):
+    """Thông tin một bản ghi email giả lập cục bộ trong hộp thư cá nhân."""
+
+    id: str
+    job_id: str
+    recipient_email: str
+    subject: str
+    body: str
     event_key: str
     created_at: datetime
